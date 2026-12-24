@@ -1,14 +1,16 @@
 # ZirconPods
 
-![Version](https://img.shields.io/badge/version-0.14.0-blue) ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
+![Version](https://img.shields.io/badge/version-0.15.0-blue) ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-为弱水时砂锆势（ROSE Zircon）耳机提供简洁的 Android 本地蓝牙控制，用于缓解官方应用连接异常带来的控制困难。最新正式版为 **0.14.0 EQ 收藏与折叠屏适配**，于2026-11-01由预发布转为正式发布。应用支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
+为弱水时砂锆势（ROSE Zircon）耳机提供简洁的 Android 本地蓝牙控制，用于缓解官方应用连接异常带来的控制困难。最新正式版为 **0.15.0 Rust 核心重写**。应用支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
 
-[下载 0.14.0 正式版与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.14.0) · [0.8.1 历史版本](https://github.com/Promise0102/ZirconPods/releases/tag/v0.8.1) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
+[下载 0.15.0 正式版 APK](https://github.com/Promise0102/ZirconPods/releases/download/v0.15.0/ZirconPods-android-v0.15.0.apk) · [更新说明与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.15.0) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
 
-## 0.15.0-rust.1 本地测试版
+## 0.15.0 Rust 核心重写
 
-蓝牙协议、连接状态、手机端 EQ、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。沿用 0.14.0 的包名和预设存储格式，未增加权限。此版本尚未在手机和耳机上联调。
+蓝牙协议、连接状态、手机端 EQ 参数计算、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。旧连接延迟返回的刷新任务不会再改变新连接的刷新状态。
+
+可从同签名的 0.14.0 或 0.15.0-rust.1 直接覆盖安装，沿用旧预设和收藏的存储格式，无新增权限。九种风格已内置，日常使用只需下载 APK。本版尚未完成手机与耳机实机联调。
 
 ## 0.14.0 EQ 收藏
 
@@ -57,7 +59,7 @@
 
 ## 安装与使用
 
-1. 从 [v0.14.0 正式版 Release](https://github.com/Promise0102/ZirconPods/releases/tag/v0.14.0) 下载签名 APK，使用相同包名与原发布签名，可覆盖更新此前版本；需要旧版可选择 [v0.8.1](https://github.com/Promise0102/ZirconPods/releases/tag/v0.8.1)。
+1. 从 [v0.15.0 正式版](https://github.com/Promise0102/ZirconPods/releases/tag/v0.15.0) 下载签名 APK，直接覆盖安装。卸载会清除本地数据。历史版本见 [v0.14.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.14.0) 和 [全部发布](https://github.com/Promise0102/ZirconPods/releases)。
 2. 手机系统蓝牙先配对耳机；打开应用，允许附近设备和通知权限。
 3. 点击左上角设备面板，扫描并手动连接成功一次；此后可使用自动连接。
 4. 在设置中选择“添加耳机模式磁贴”，或下拉控制中心、点击铅笔后添加“耳机模式”。
@@ -79,7 +81,7 @@ cd android
 
 Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
 
-本地测试版通过 **22 项 Rust 单元测试和 549 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。Android 存储、蓝牙重连、折叠事件、菜单触控、后台生命周期及真实音效链仍需实机验证。
+0.15.0 通过 **22 项 Rust 单元测试和 549 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。Android 存储、蓝牙重连、折叠事件、菜单触控、后台生命周期及真实音效链仍需实机验证。
 
 ## 协议与文档
 
