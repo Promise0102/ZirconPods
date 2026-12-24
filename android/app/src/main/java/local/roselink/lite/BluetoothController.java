@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -36,6 +35,7 @@ public final class BluetoothController {
         public String name, address;
         public int rssi;
         public boolean bonded;
+        private boolean zircon;
     }
     static final UUID CONTROL_UUID = UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7b3931");
     private final Context context;
@@ -53,7 +53,13 @@ public final class BluetoothController {
     private int scanGeneration;
     private boolean registered;
     private boolean refreshing;
-    private long lastReply;
+    private int phase = SessionCore.IDLE;
+
+    private void transition(int event, int session) {
+        phase = SessionCore.link(phase, event, session == generation);
+        state.connecting = phase == SessionCore.CONNECTING;
+        state.connected = phase == SessionCore.CONNECTED || phase == SessionCore.RESPONDING;
+    }
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -118,25 +124,22 @@ public final class BluetoothController {
             if (name == null || name.trim().isEmpty()) return;
             DeviceRecord record = new DeviceRecord();
             record.name = name; record.address = d.getAddress(); record.rssi = rssi;
+            record.zircon = SessionCore.isZircon(name);
             record.bonded = d.getBondState() == BluetoothDevice.BOND_BONDED;
             devices.put(record.address, record); publishDevices();
         } catch (SecurityException ignored) { }
     }
 
-    private static boolean isZircon(DeviceRecord d) {
-        String n = d.name.toLowerCase(Locale.ROOT);
-        return n.contains("zircon") || n.contains("锆势");
-    }
-
     private void publishDevices() {
         List<DeviceRecord> list = new ArrayList<>(devices.values());
-        list.sort(Comparator.comparing((DeviceRecord d) -> !isZircon(d))
+        list.sort(Comparator.comparing((DeviceRecord d) -> !d.zircon)
                 .thenComparing(d -> !d.bonded).thenComparing(d -> d.name));
         listener.onDevices(list);
     }
 
     public void connect(String address) {
-        if (closed || adapter == null) return;
+        if (closed) return;
+        if (adapter == null) { disconnectWithStatus("这台设备不支持蓝牙"); return; }
         disconnectWithStatus("正在连接…");
         final int session = generation;
         state.address = address;
@@ -145,13 +148,13 @@ public final class BluetoothController {
             state.name = d.getName() == null ? "锆势" : d.getName();
             if (adapter.isDiscovering()) adapter.cancelDiscovery();
             final BluetoothSocket pending = d.createRfcommSocketToServiceRecord(CONTROL_UUID);
-            final long timeoutMs = d.getBondState() == BluetoothDevice.BOND_BONDED ? 20000L : 90000L;
-            socket = pending; state.connecting = true; emit();
+            final long timeoutMs = SessionCore.timeoutMillis(d.getBondState() == BluetoothDevice.BOND_BONDED);
+            socket = pending; transition(SessionCore.OPEN, session); emit();
             log("连接 " + state.name + "，使用锆势专用 SPP 服务");
             main.postDelayed(() -> {
-                if (session == generation && !state.connected && !closed) {
-                    disconnectWithStatus("连接超时，请保持耳机开机并关闭原版控制页面");
-                }
+                if (closed || phase != SessionCore.CONNECTING) return;
+                transition(SessionCore.TIMEOUT, session);
+                if (phase == SessionCore.IDLE) disconnectWithStatus("连接超时，请保持耳机开机并关闭原版控制页面");
             }, timeoutMs);
             Thread connection = new Thread(() -> {
                 try {
@@ -162,12 +165,11 @@ public final class BluetoothController {
                     main.post(() -> {
                         if (session != generation || closed || socket != pending) return;
                         output = out;
-                        state.connecting = false;
-                        state.connected = true;
+                        transition(SessionCore.ESTABLISHED, session);
                         state.status = "已连接，正在读取耳机状态…";
-                        lastReply = 0; emit(); refresh();
+                        emit(); refresh();
                         main.postDelayed(() -> {
-                            if (session == generation && state.connected && lastReply == 0) {
+                            if (session == generation && phase == SessionCore.CONNECTED) {
                                 state.status = "蓝牙已连接，尚未收到协议回复"; emit();
                                 log("没有收到状态回复；请导出日志用于核对固件版本。");
                             }
@@ -200,7 +202,7 @@ public final class BluetoothController {
             for (byte[] payload : decoder.accept(buffer, n)) {
                 main.post(() -> {
                     if (closed || session != generation) return;
-                    lastReply = android.os.SystemClock.elapsedRealtime();
+                    transition(SessionCore.RECEIVED, session);
                     eqDiagnostics.packet(payload);
                     log("RX " + hex(payload));
                     long previousEqRevision = state.customEqRevision;
@@ -301,7 +303,7 @@ public final class BluetoothController {
             main.postDelayed(() -> { if (!closed && session == generation && state.connected) send(p); }, delay);
             delay += 140;
         }
-        main.postDelayed(() -> refreshing = false, delay + 200);
+        main.postDelayed(() -> { if (session == generation) refreshing = false; }, delay + 200);
     }
 
     public void command(String key, int value) {
@@ -342,7 +344,8 @@ public final class BluetoothController {
         eqDiagnostics.finish("连接已断开：" + message); updateEqState();
         BluetoothSocket old = socket; socket = null; output = null;
         if (old != null) try { old.close(); } catch (IOException ignored) { }
-        state.connected = false; state.connecting = false; state.clearReadings(); state.status = message;
+        transition(SessionCore.DISCONNECT, generation);
+        state.clearReadings(); state.status = message;
         if (!closed) { emit(); log(message); }
     }
 
@@ -353,9 +356,7 @@ public final class BluetoothController {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
     static String hex(byte[] b) {
-        StringBuilder s = new StringBuilder();
-        for (byte v : b) { if (s.length() > 0) s.append(' '); s.append(String.format(Locale.ROOT, "%02X", v & 255)); }
-        return s.toString();
+        return SessionCore.hex(b);
     }
 
     public void close() {

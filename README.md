@@ -6,6 +6,10 @@
 
 [下载 0.14.0 正式版与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.14.0) · [0.8.1 历史版本](https://github.com/Promise0102/ZirconPods/releases/tag/v0.8.1) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
 
+## 0.15.0-rust.1 本地测试版
+
+蓝牙协议、连接状态、手机端 EQ、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。沿用 0.14.0 的包名和预设存储格式，未增加权限。此版本尚未在手机和耳机上联调。
+
 ## 0.14.0 EQ 收藏
 
 自定义EQ可收藏本地预设、风格曲线及导入后编辑的曲线，通知面板收藏置顶并支持“仅显示收藏”。收藏本身不启用音效，旧预设继续保留。2026-10-24首次公开，2026-11-01转为正式版，包含此前未单独发布的0.12～0.14改动，使用和验证范围见 [EQ收藏说明](android/EQ收藏说明.md)。
@@ -65,7 +69,7 @@
 
 ## 构建与测试
 
-完整工程位于 [`android/`](android/)。依赖固定为 Gradle 8.9、AGP 8.5.2、Kotlin 2.0.21、Compose 1.7.0、Miuix 0.2.9、WindowManager 1.3.0，compileSdk/targetSdk 34，minSdk 26。
+完整工程位于 [`android/`](android/)。依赖固定为 Gradle 8.9、AGP 8.5.2、Kotlin 2.0.21、Compose 1.7.0、Miuix 0.2.9、WindowManager 1.3.0，compileSdk/targetSdk 34，minSdk 26。请先按 [Rust 构建指南](android/rust/README.md) 安装 Rust、四个 Android 目标和 NDK 28.2.13676358。
 
 ```powershell
 cd android
@@ -75,11 +79,11 @@ cd android
 
 Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
 
-协议、状态、文件与几何模型已通过 **350 项主机检查**：此前331项及19项自适应几何检查。发布APK完成release编译、签名和对齐核验。主机检查不覆盖Android收藏存储、折叠事件、菜单触控、后台生命周期或真实音效链；这些行为仍需实机验证。
+本地测试版通过 **22 项 Rust 单元测试和 549 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。Android 存储、蓝牙重连、折叠事件、菜单触控、后台生命周期及真实音效链仍需实机验证。
 
 ## 协议与文档
 
-控制通道为经典蓝牙 RFCOMM，服务 UUID 为 `0cf12d31-fac3-4553-bd80-d6832e7b3931`。当前帧封装、校验与命令映射见 [`ZirconProtocol.java`](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java) 及测试固定向量。
+控制通道为经典蓝牙 RFCOMM，服务 UUID 为 `0cf12d31-fac3-4553-bd80-d6832e7b3931`。帧封装、校验与命令映射见 [`protocol.rs`](android/rust/src/protocol.rs)，Android 适配入口见 [`ZirconProtocol.java`](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java)。
 
 - [逆向方法与静态证据](android/逆向与验证说明.md)
 - [实验室协议](android/实验室协议说明.md)

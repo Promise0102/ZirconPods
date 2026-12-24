@@ -75,7 +75,9 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         else -> null
     }
     val isFavorite = draftKey != null && draftKey in favorites
-    val favoritePresets = orderedEqPresets(eqLibraryPresets(presets, styleEntries), favorites, onlyFavorites = true)
+    val favoritePresets = remember(presets, styleEntries, favorites) {
+        orderedEqPresets(eqLibraryPresets(presets, styleEntries), favorites, onlyFavorites = true)
+    }
 
     Text("十段均衡器 · 手机端处理", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 14.sp, color = muted)
     Card(Modifier.fillMaxWidth(), cornerRadius = 20.dp, color = MiuixTheme.colorScheme.surface) {
@@ -147,7 +149,10 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
                 deletePending = false
             }, alwaysRight = true, insideMargin = DpSize(20.dp, 20.dp))
         Text("音效名称", Modifier.padding(start = 20.dp, top = 4.dp), fontSize = 15.sp)
-        BasicTextField(value = name, onValueChange = { name = it.take(40); deletePending = false }, singleLine = true,
+        BasicTextField(value = name, onValueChange = {
+            name = it.take(40).dropLastWhile { unit -> unit.isHighSurrogate() }
+            deletePending = false
+        }, singleLine = true,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
             textStyle = TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = 17.sp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth()

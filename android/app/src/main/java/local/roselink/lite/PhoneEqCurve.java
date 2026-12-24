@@ -1,31 +1,27 @@
 package local.roselink.lite;
 
-/** Maps the ten user control points to DP's upper-cutoff frequency bands in log frequency. */
+/** Rust owns the control frequencies and the mapping to DynamicsProcessing bands. */
 public final class PhoneEqCurve {
+    static { RustCore.load(); }
     private PhoneEqCurve() { }
-    public static final double[] FREQUENCIES = {20,100,300,500,1000,2000,3000,5000,8000,15000};
-    public static float interpolate(int[] gains, double hz) {
-        if (!CustomEqProtocol.valid(gains) || !Double.isFinite(hz) || hz <= 0) throw new IllegalArgumentException("invalid EQ curve/frequency");
-        if (hz <= FREQUENCIES[0]) return gains[0];
-        for (int i = 1; i < FREQUENCIES.length; i++) {
-            if (hz <= FREQUENCIES[i]) {
-                double t = Math.log(hz / FREQUENCIES[i - 1]) / Math.log(FREQUENCIES[i] / FREQUENCIES[i - 1]);
-                return (float)(gains[i - 1] + t * (gains[i] - gains[i - 1]));
-            }
-        }
-        return gains[gains.length - 1];
+
+    public static final double[] FREQUENCIES = frequencies();
+    private static native double[] frequencies();
+    public static native float interpolate(int[] gains, double hz);
+    public static native float cutoff(int band, int count);
+    public static native float gain(int[] gains, int band, int count);
+    public static native float headroom(int[] gains);
+
+    /** One immutable snapshot for both channels and parameter readback. */
+    static final class Plan {
+        // Packed once by Rust as [headroom, cutoff0, gain0, cutoff1, gain1, ...].
+        private final float[] data;
+        private Plan(float[] data) { this.data = data; }
+        float headroom() { return data[0]; }
+        float cutoff(int band) { return data[1 + band * 2]; }
+        float gain(int band) { return data[2 + band * 2]; }
     }
-    public static float cutoff(int band, int count) {
-        if (count < 10 || count > 128 || band < 0 || band >= count) throw new IllegalArgumentException("invalid band");
-        return (float)(20 * Math.pow(1000, (band + 1d) / count));
-    }
-    public static float gain(int[] gains, int band, int count) {
-        double center = band == 0 ? 20 : Math.sqrt(cutoff(band - 1, count) * (double)cutoff(band, count));
-        return interpolate(gains, center);
-    }
-    public static float headroom(int[] gains) {
-        if (!CustomEqProtocol.valid(gains)) throw new IllegalArgumentException("invalid EQ curve");
-        int peak = 0; for (int gain : gains) peak = Math.max(peak, gain);
-        return -peak;
-    }
+
+    private static native float[] render(int[] gains, int count);
+    static Plan prepare(int[] gains, int count) { return new Plan(render(gains, count)); }
 }

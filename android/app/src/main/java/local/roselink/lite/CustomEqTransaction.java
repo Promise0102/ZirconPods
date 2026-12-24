@@ -1,42 +1,32 @@
 package local.roselink.lite;
 
-import java.util.Arrays;
-
-/** Readback gates activation; an ACK or a locally saved curve never counts as device success. */
+/** Per-connection storage and display text for the Rust readback state machine. */
 public final class CustomEqTransaction {
+    static { RustCore.load(); }
+
+    // Stable ABI with device_eq.rs. Only the phase index is interpreted here.
     public enum Phase { IDLE, READING, READY, VERIFYING, SELECTING, CONFIRMED, MISMATCH, TIMEOUT }
-    private Phase phase = Phase.IDLE;
-    private int[] requested;
-    public Phase phase() { return phase; }
-    public boolean busy() { return phase == Phase.READING || phase == Phase.VERIFYING || phase == Phase.SELECTING; }
+    private static final Phase[] PHASES = Phase.values();
+    private static final int READ = 0, APPLY = 1, BANDS = 2, MODE = 3, TIMEOUT = 4, RESET = 5;
+    private final int[] state = new int[1 + CustomEqProtocol.BAND_COUNT];
+    private static native boolean isBusy(int phase);
+    private static native boolean transition(int[] state, int event, int arg, int[] reported, int[] desired);
+
+    public Phase phase() { return PHASES[state[0]]; }
+    public boolean busy() { return isBusy(state[0]); }
     public boolean beginRead(boolean connected) {
-        if (!connected || busy()) return false;
-        requested = null; phase = Phase.READING; return true;
+        return transition(state, READ, connected ? 1 : 0, null, null);
     }
     public boolean beginApply(boolean connected, int[] reported, int[] desired) {
-        if (!connected || busy() || !CustomEqProtocol.valid(reported) || !CustomEqProtocol.valid(desired)) return false;
-        requested = desired.clone(); phase = Phase.VERIFYING; return true;
+        return transition(state, APPLY, connected ? 1 : 0, reported, desired);
     }
     /** True requests selecting custom mode, only after a matching band readback. */
-    public boolean bands(int[] reported) {
-        if (!CustomEqProtocol.valid(reported)) return false;
-        if (phase == Phase.READING) phase = Phase.READY;
-        else if (phase == Phase.VERIFYING) {
-            if (!Arrays.equals(requested, reported)) phase = Phase.MISMATCH;
-            else { phase = Phase.SELECTING; return true; }
-        } else if (phase == Phase.SELECTING || phase == Phase.CONFIRMED) {
-            if (!Arrays.equals(requested, reported)) phase = Phase.MISMATCH;
-        }
-        return false;
-    }
-    public void mode(int value) {
-        if (phase == Phase.SELECTING && value == 4) phase = Phase.CONFIRMED;
-        else if (phase == Phase.CONFIRMED && value != 4) { phase = Phase.READY; requested = null; }
-    }
-    public void timeout() { if (busy()) phase = Phase.TIMEOUT; }
-    public void reset() { phase = Phase.IDLE; requested = null; }
+    public boolean bands(int[] reported) { return transition(state, BANDS, 0, reported, null); }
+    public void mode(int value) { transition(state, MODE, value, null, null); }
+    public void timeout() { transition(state, TIMEOUT, 0, null, null); }
+    public void reset() { transition(state, RESET, 0, null, null); }
     public String label() {
-        switch (phase) {
+        switch (phase()) {
             case READING: return "正在读取耳机的十段 EQ…";
             case READY: return "已读取十段 EQ；可尝试应用并核对耳机回复";
             case VERIFYING: return "已发送曲线，等待耳机回读确认…";

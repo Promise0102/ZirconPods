@@ -8,7 +8,6 @@ import android.content.*
 import android.media.*
 import android.media.audiofx.AudioEffect
 import android.os.*
-import org.json.JSONArray
 
 /** Audio effects live inside EarphoneService and share its single foreground notification. */
 class PhoneEqEngine(private val context: Context, private val host: Host) {
@@ -27,15 +26,13 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val id = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
-            if (id <= 0) return // Never accept output-mix 0 from an external broadcast.
             val owner = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)?.take(120).orEmpty()
             when (intent.action) {
                 AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    if (intent.getIntExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC) !in 0..2) return
-                    offerSession(id, owner)
+                    offerSession(id, owner, intent.getIntExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC))
                 }
                 AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    if (owner.isNotEmpty() && sessions[id] != owner) return
+                    if (!SessionCore.acceptPlayer(id, sessions.size, sessions[id], owner, false, 0)) return
                     sessions.remove(id); effects.remove(id)?.release(); note("关闭会话 $id"); publish()
                 }
             }
@@ -51,10 +48,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     init {
         audio = context.getSystemService(AudioManager::class.java)
         state.global = preferences.getBoolean("global", false)
-        state.gains = try {
-            val array = JSONArray(preferences.getString("gains", "[]"))
-            IntArray(array.length()) { array.getInt(it) }.takeIf { CustomEqProtocol.valid(it) } ?: IntArray(10)
-        } catch (_: Exception) { IntArray(10) }
+        state.gains = SessionCore.restoreGains(preferences.getString("gains", null))
         state.loaded = true
         val filter = IntentFilter(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
@@ -67,7 +61,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
         try {
             require(CustomEqProtocol.valid(gains)) { "曲线必须是十段−6～+6dB增益" }
             state.gains = gains!!.clone(); state.global = global; state.enabled = true
-            preferences.edit().putString("gains", JSONArray(gains.toList()).toString()).putBoolean("global", state.global).apply()
+            preferences.edit().putString("gains", gains.contentToString()).putBoolean("global", state.global).apply()
             note("启用：${if (state.global) "全局兼容" else "播放器会话"}；自动余量 ${PhoneEqCurve.headroom(gains)}dB")
             rebuild(); main.removeCallbacks(monitor); main.postDelayed(monitor, 2000)
         } catch (error: Exception) {
@@ -80,12 +74,13 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     }
     fun addListener(listener: (PhoneEqState) -> Unit) { listeners.add(listener); listener(state.copy()) }
     fun removeListener(listener: (PhoneEqState) -> Unit) { listeners.remove(listener) }
-    fun offerSession(id: Int, owner: String) {
-        if (id <= 0 || (sessions.size >= 16 && !sessions.containsKey(id))) return
-        if (sessions[id] == owner) return
-        sessions[id] = owner.take(120)
+    fun offerSession(id: Int, owner: String, content: Int = AudioEffect.CONTENT_TYPE_MUSIC) {
+        val player = owner.take(120)
+        if (!SessionCore.acceptPlayer(id, sessions.size, sessions[id], player, true, content)) return
+        sessions[id] = player
         note("播放器会话 $id ${owner.take(120).ifEmpty { "未提供包名" }}")
-        if (state.enabled && !state.global && hasExternalOutput()) attach(id)
+        if (state.enabled && !state.global)
+            SessionCore.routes(true, false, hasExternalOutput(), intArrayOf(id)).forEach(::attach)
         publish()
     }
     fun retry() { if (state.enabled) rebuild() else publish() }
@@ -101,9 +96,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     }
     private fun rebuild() {
         releaseEffects()
-        if (state.enabled && hasExternalOutput()) {
-            if (state.global) attach(0) else sessions.keys.toList().forEach { attach(it) }
-        }
+        SessionCore.routes(state.enabled, state.global, hasExternalOutput(), sessions.keys.toIntArray()).forEach(::attach)
         publish()
     }
     private fun hasExternalOutput(): Boolean = try {
@@ -116,14 +109,8 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     private fun publish() {
         state.externalOutput = hasExternalOutput(); state.announcedSessions = sessions.size
         state.effects = effects.values.count { runCatching { it.controlled() }.getOrDefault(false) }
-        if (state.enabled) state.status = when {
-            !state.externalOutput -> "等待蓝牙或有线耳机连接；音效已暂停"
-            effects.isNotEmpty() && state.effects == 0 -> "音效控制权已丢失或被停用，请关闭其他均衡器后重试"
-            state.global && state.effects > 0 -> "全局音效参数已配置；该播放器是否经过音效链需试听"
-            !state.global && state.effects > 0 -> "已配置 ${state.effects} 个播放器会话；效果需试听确认"
-            !state.global && sessions.isEmpty() -> "等待播放器会话，请重新开始播放或打开播放器的系统均衡器"
-            else -> "系统拒绝创建音效，请复制手机 EQ 诊断"
-        }
+        if (state.enabled) state.status = SessionCore.status(
+            state.global, state.externalOutput, sessions.size, effects.size, state.effects)
         state.diagnostic = ("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n模式：${if (state.global) "全局兼容（0）" else "播放器会话"}\n"
             + "系统可见耳机输出：${state.externalOutput}\n收到会话：${state.announcedSessions}；受控音效：${state.effects}\n"
             + "曲线：${state.gains.joinToString()}；输入余量：${PhoneEqCurve.headroom(state.gains)}dB\n"

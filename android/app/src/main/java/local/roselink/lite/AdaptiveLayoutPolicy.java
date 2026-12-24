@@ -1,7 +1,8 @@
 package local.roselink.lite;
 
-/** Window-local hinge geometry, kept independent of Android for resize regression checks. */
+/** Java-facing window geometry. The native calculation uses window-local pixels. */
 public final class AdaptiveLayoutPolicy {
+    static { RustCore.load(); }
     private AdaptiveLayoutPolicy() { }
     public static final class Region {
         public final int left, top, width, height;
@@ -11,21 +12,11 @@ public final class AdaptiveLayoutPolicy {
     }
     public static Region region(int width, int height, boolean separating, boolean vertical,
                                 int hingeStart, int hingeEnd, int clearance) {
-        width = Math.max(0, width); height = Math.max(0, height);
-        Region full = new Region(0, 0, width, height);
-        int length = vertical ? width : height;
-        if (!separating || hingeEnd < hingeStart || hingeEnd <= 0 || hingeStart >= length) return full;
-        int before = Math.max(0, Math.min(length, hingeStart - Math.max(0, clearance)));
-        int after = Math.max(0, Math.min(length, hingeEnd + Math.max(0, clearance)));
-        if (before == 0 && after == length) return new Region(0, 0, 0, 0);
-        boolean first = before >= length - after;
-        if (vertical) return new Region(first ? 0 : after, 0, first ? before : length - after, height);
-        return new Region(0, first ? 0 : after, width, first ? before : length - after);
+        int[] bounds = pane(width, height, separating, vertical, hingeStart, hingeEnd, clearance);
+        return new Region(bounds[0], bounds[1], bounds[2], bounds[3]);
     }
-    public static boolean twoColumns(float widthDp, float fontScale) {
-        return widthDp >= Math.max(680f, 600f * Math.max(1f, fontScale));
-    }
-    public static float eqWidth(float availableDp, float fontScale) {
-        return Math.max(availableDp, 24f + 10f * Math.max(48f, 36f * Math.max(1f, fontScale)));
-    }
+    private static native int[] pane(int width, int height, boolean separating, boolean vertical,
+                                     int hingeStart, int hingeEnd, int clearance);
+    public static native boolean twoColumns(float widthDp, float fontScale);
+    public static native float eqWidth(float availableDp, float fontScale);
 }

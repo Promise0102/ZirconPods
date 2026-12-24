@@ -2,30 +2,27 @@ package local.roselink.lite;
 
 /** Finite connection task, followed by ten seconds of completion information. Uses monotonic time. */
 final class ConnectionPopupWindow {
-    static final long COMPLETION_MS = 10000;
-    private boolean active;
-    private long completedAt = -1;
-    void begin() { active = true; completedAt = -1; }
-    void cancel() { active = false; }
+    static { RustCore.load(); }
+    static final long COMPLETION_MS = completionMillis();
+    // ABI with policy.rs: nonnegative values are the first successful connection time.
+    private static final long INACTIVE = -2, CONNECTING = -1;
+    private long phase = INACTIVE;
+    private static native long completionMillis();
+    private static native long advance(long phase, boolean connected, boolean connecting, long now);
+    private static native long timeLeft(long phase, long now);
+    private static native String chipText(boolean connected, int box, int left);
+    void begin() { phase = CONNECTING; }
+    void cancel() { phase = INACTIVE; }
     boolean update(boolean connected, boolean connecting, long now) {
-        if (!active) return false;
-        if (!connected && !connecting) { cancel(); return false; }
-        if (connected && completedAt < 0) completedAt = now;
-        if (completedAt >= 0 && now - completedAt >= COMPLETION_MS) cancel();
-        return active;
+        phase = advance(phase, connected, connecting, now);
+        return phase != INACTIVE;
     }
-    long remaining(long now) {
-        return !active || completedAt < 0 ? -1 : Math.max(0, COMPLETION_MS - (now - completedAt));
-    }
-    static String battery(int value) { return value >= 0 && value <= 100 ? value + "%" : "—"; }
+    long remaining(long now) { return timeLeft(phase, now); }
+    static String battery(int value) { return EarphoneCardContent.battery(true, value); }
     static String text(DeviceState state) {
-        String batteries = EarphoneCardContent.batteryLine(state);
-        return state.connected ? batteries : batteries + "\n正在连接耳机，请留意系统配对提示";
+        return EarphoneCardContent.line(state.connected, state.caseBattery, state.leftBattery, state.rightBattery, true);
     }
     static String chip(DeviceState state) {
-        if (!state.connected) return "连接中";
-        if (state.caseBattery >= 0 && state.caseBattery <= 100) return "充电盒" + state.caseBattery + "%";
-        if (state.leftBattery >= 0 && state.leftBattery <= 100) return "左耳" + state.leftBattery + "%";
-        return "已连接";
+        return chipText(state.connected, state.caseBattery, state.leftBattery);
     }
 }

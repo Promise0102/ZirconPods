@@ -2,28 +2,23 @@ package local.roselink.lite;
 
 /** Pending requests never replace the mode actually reported by the earphones. */
 final class NoiseModeSelection {
+    static { RustCore.load(); }
     static final int UNKNOWN = -1;
     private int requested = UNKNOWN;
     private int confirmed = UNKNOWN;
-    static boolean valid(int mode) { return mode >= 1 && mode <= 4; }
-    static String label(int mode) {
-        switch (mode) {
-            case 1: return "降噪";
-            case 2: return "普通";
-            case 3: return "通透";
-            case 4: return "风噪";
-            case 6: return "极限降噪";
-            default: return "未读取";
-        }
-    }
+    static native boolean valid(int mode);
+    static native String label(int mode);
+    private static native boolean canRequest(boolean connected, int mode);
+    private static native int[] reported(boolean connected, int mode, int requested);
     boolean request(boolean connected, int mode) {
-        if (!connected || !valid(mode)) return false;
+        if (!canRequest(connected, mode)) return false;
         requested = mode;
         return true;
     }
     void report(boolean connected, Integer mode) {
-        confirmed = connected && mode != null && (valid(mode) || mode == 6) ? mode : UNKNOWN;
-        if (!connected || confirmed == requested) requested = UNKNOWN;
+        int[] next = reported(connected, mode == null ? UNKNOWN : mode, requested);
+        confirmed = next[0];
+        requested = next[1];
     }
     int confirmed() { return confirmed; }
     int requested() { return requested; }

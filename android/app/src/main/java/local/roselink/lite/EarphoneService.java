@@ -93,8 +93,8 @@ public final class EarphoneService extends Service implements BluetoothControlle
             String address = intent.getStringExtra(EXTRA_ADDRESS);
             boolean automatic = intent.getBooleanExtra(EXTRA_AUTOMATIC, false);
             // Duplicate ACL/A2DP events must never replace an established or in-flight session.
-            if ((automatic && (state.connected || state.connecting))
-                    || ((state.connected || state.connecting) && AutoConnectPolicy.matches(state.address, address)))
+            if (!SessionCore.acceptConnection(automatic, state.connected || state.connecting,
+                    AutoConnectPolicy.matches(state.address, address)))
                 return START_NOT_STICKY;
             launchingConnection = true;
             AutoConnection.busy = true;
@@ -235,8 +235,9 @@ public final class EarphoneService extends Service implements BluetoothControlle
         }
     }
     private void finishIfDisconnected() {
-        if (launchingConnection || state.connected || state.connecting) return;
-        if (phoneEq != null && phoneEq.isEnabled()) {
+        if (SessionCore.keepService(launchingConnection, state.connecting, state.connected,
+                phoneEq != null && phoneEq.isEnabled())) {
+            if (launchingConnection || state.connected || state.connecting) return;
             if (liveConnection != null) liveConnection.cancel();
             scheduleNotification();
             return;

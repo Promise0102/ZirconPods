@@ -1,5 +1,7 @@
 # Equalizer314 portions used by ZirconPods
 
+As of 0.15.0-rust.1 the adapted session rules and EQ parameter calculations live in `rust/src/session.rs` and `rust/src/eq.rs`. Android effect setup and lifecycle handling remain in Kotlin. The upstream attribution and license below apply to the port.
+
 - Source: https://github.com/bearinmindcat/Equalizer314
 - Revision: `90dd51a8f3e1333b7ffcfedba4e167ab3f250034`
 - Authors: bearinmindcat and Equalizer314 contributors.

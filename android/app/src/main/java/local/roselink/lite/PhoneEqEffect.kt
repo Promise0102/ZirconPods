@@ -16,7 +16,7 @@ import kotlin.math.abs
 internal class PhoneEqEffect private constructor(private val dp: DynamicsProcessing, val bands: Int) {
     fun controlled(): Boolean = dp.hasControl() && dp.enabled
     fun apply(gains: IntArray) {
-        require(CustomEqProtocol.valid(gains))
+        val plan = PhoneEqCurve.prepare(gains, bands)
         check(dp.hasControl()) { "其他音效应用持有控制权" }
         // Adapted initialization order: limiter -> EQ -> input gain -> enable.
         val limiter = DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f)
@@ -24,9 +24,9 @@ internal class PhoneEqEffect private constructor(private val dp: DynamicsProcess
             dp.setLimiterByChannelIndex(channel, limiter)
             val eq = DynamicsProcessing.Eq(true, true, bands)
             for (band in 0 until bands)
-                eq.setBand(band, DynamicsProcessing.EqBand(true, PhoneEqCurve.cutoff(band, bands), PhoneEqCurve.gain(gains, band, bands)))
+                eq.setBand(band, DynamicsProcessing.EqBand(true, plan.cutoff(band), plan.gain(band)))
             dp.setPreEqByChannelIndex(channel, eq)
-            dp.setInputGainbyChannel(channel, PhoneEqCurve.headroom(gains))
+            dp.setInputGainbyChannel(channel, plan.headroom())
         }
         check(dp.setEnabled(true) == AudioEffect.SUCCESS && dp.enabled) { "系统未启用音效" }
         // Accepted parameters are evidence of configuration, not proof that every playback route uses it.
@@ -35,8 +35,8 @@ internal class PhoneEqEffect private constructor(private val dp: DynamicsProcess
             check(actual.bandCount == bands && actual.isEnabled) { "系统返回的EQ结构不一致" }
             for (band in 0 until bands) {
                 val returned = actual.getBand(band)
-                check(abs(returned.gain - PhoneEqCurve.gain(gains, band, bands)) <= .15f) { "系统未接受第${band + 1}段增益" }
-                check(abs(returned.cutoffFrequency - PhoneEqCurve.cutoff(band, bands)) <= maxOf(2f, returned.cutoffFrequency * .01f)) { "系统改变了频段映射" }
+                check(abs(returned.gain - plan.gain(band)) <= .15f) { "系统未接受第${band + 1}段增益" }
+                check(abs(returned.cutoffFrequency - plan.cutoff(band)) <= maxOf(2f, returned.cutoffFrequency * .01f)) { "系统改变了频段映射" }
             }
         }
     }

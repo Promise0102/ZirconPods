@@ -27,6 +27,12 @@ public final class GraphicEqFileTest {
         check(Arrays.stream(curve.gains).allMatch(v -> v == 2), "constant curve and inline comments");
         curve = GraphicEqFile.parse("GraphicEQ: 20 0; 500 4", "short");
         check(curve.gains[9] == 4, "range endpoints held when file stops early");
+        curve = GraphicEqFile.parse("# Name: 🎧\t音色\n# License: 本地\nGraphicEQ: 20 -1.5; 100 -.5; 300 +.5; 5e2 1.5", null);
+        check(curve.name.equals("🎧 音色") && curve.license.equals("本地"), "JNI metadata round-trip");
+        check(Arrays.equals(Arrays.copyOf(curve.gains, 4), new int[]{-1,0,1,2}), "Java-compatible half rounding");
+        check(curve.points == 4 && !curve.note.contains("Preamp"), "missing preamp remains absent");
+        rejects("Preamp: 61dB\nGraphicEQ: 20 0; 100 1", "out-of-range preamp");
+        rejects("GraphicEQ: 20 0; 100 1;;", "extra trailing separators");
         rejects("GraphicEQ: 100 0; 20 2", "unsorted frequency");
         rejects("GraphicEQ: 20 0; 20 1", "duplicate frequency");
         rejects("GraphicEQ: 0 1; 20000 2", "non-positive frequency");

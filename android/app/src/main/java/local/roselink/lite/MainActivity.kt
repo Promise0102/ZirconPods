@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                             "custom_eq" -> CustomEqScreen(remember { CustomEqPresets(this@MainActivity) },
                                 phone = phoneEq, enablePhone = { gains, global -> enablePhoneEq(gains, global) },
                                 disablePhone = { phoneEqClient.disable() }, retryPhone = { phoneEqClient.retry() },
-                                copyPhoneDiagnostics = { copy("ZirconPods 手机 EQ 诊断", "ZirconPods 0.14.0\n手机：${Build.MANUFACTURER} ${Build.MODEL}\n${phoneEq.diagnostic}") },
+                                copyPhoneDiagnostics = { copy("ZirconPods 手机 EQ 诊断", "ZirconPods ${BuildConfig.VERSION_NAME}\n手机：${Build.MANUFACTURER} ${Build.MODEL}\n${phoneEq.diagnostic}") },
                                 importFile = { importedCurve = null; eqImportHint = "选择包含GraphicEQ曲线的文本文件"; ++eqImportGeneration; eqFilePicker.launch(arrayOf("*/*")) },
                                 imported = importedCurve, importHint = eqImportHint,
                                 consumeImport = { importedCurve = null; eqImportHint = "" })
@@ -388,7 +388,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         Group {
             Entry("设备信息") { page = "info" }
             Entry("诊断日志") { page = "logs" }
-            Entry("开源许可", "Equalizer314 · VLC 风格预设") { page = "licenses" }
+            Entry("开源许可", "Rust · Equalizer314 · VLC 风格预设") { page = "licenses" }
             Entry("通知栏控制设置") { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
             Entry("系统蓝牙设置") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         }
@@ -405,7 +405,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
             Button(text = "重新检查系统支持", onClick = { cloudStatus = LiveConnectionNotification.status(this@MainActivity) }, modifier = Modifier.padding(start = 20.dp, bottom = 18.dp))
         }
         Group {
-            Text("ZirconPods 0.14.0 · EQ 收藏与快捷切换", Modifier.padding(start = 20.dp, top = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("ZirconPods ${BuildConfig.VERSION_NAME} · Rust 核心", Modifier.padding(start = 20.dp, top = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Text("Miuix 主题 · 锆势本地蓝牙控制", Modifier.padding(20.dp), color = muted, fontSize = 14.sp)
         }
     }
@@ -419,6 +419,11 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     @Composable private fun OpenSourceLicenses() {
         val license = remember { assets.open("licenses/Equalizer314-GPL-3.0.txt").bufferedReader().use { it.readText() } }
         val vlcLicense = remember { assets.open("licenses/VLC-presets-LGPL-2.1.txt").bufferedReader().use { it.readText() } }
+        val rustLicense = remember {
+            listOf("Rust-NOTICES.txt", "Miuix-LICENSE.txt").joinToString("\n") {
+                assets.open("licenses/$it").bufferedReader().use { reader -> reader.readText() }
+            }
+        }
         Group {
             Text("手机端 EQ 部分移植自 Equalizer314（bearinmindcat 与贡献者），GPL-3.0。\n固定版本：90dd51a8f3e1333b7ffcfedba4e167ab3f250034\nhttps://github.com/bearinmindcat/Equalizer314\n\nZirconPods 对引擎频带、余量、服务与界面做了修改。",
                 Modifier.padding(20.dp), fontSize = 13.sp)
@@ -427,6 +432,8 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         Group { Text("部分风格数据改编自 VLC equalizer_presets.h\nCopyright (C) 2004 VLC authors and VideoLAN; Laurent Aimar\nLGPL-2.1-or-later，已转换为十段参考曲线。\nhttps://github.com/videolan/vlc",
             Modifier.padding(20.dp), fontSize = 13.sp) }
         Group { SelectionContainer { Text(vlcLicense, Modifier.padding(16.dp), fontSize = 10.sp) } }
+        Group { Text("Rust 核心依赖与 Apache 2.0 许可", Modifier.padding(20.dp), fontSize = 13.sp) }
+        Group { SelectionContainer { Text(rustLicense, Modifier.padding(16.dp), fontSize = 10.sp) } }
     }
 
     @Composable private fun Logs() {

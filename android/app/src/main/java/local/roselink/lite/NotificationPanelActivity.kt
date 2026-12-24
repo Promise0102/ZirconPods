@@ -138,9 +138,14 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         var expanded by rememberSaveable { mutableStateOf(false) }
         val favorites = rememberEqFavorites(presetStore)
         var onlyFavorites by remember { mutableStateOf(presetStore.favoriteOnly()) }
-        val choices = orderedEqPresets(quickPresets, favorites, onlyFavorites)
+        val choices = remember(quickPresets, favorites, onlyFavorites) {
+            orderedEqPresets(quickPresets, favorites, onlyFavorites)
+        }
         val labels = choices.map { (if (it.key in favorites) "★ " else "") + it.name }
-        val matching = if (phone.enabled) choices.indexOfFirst { it.gains == phone.gains.toList() } else -1
+        val visibleGains = remember(choices) { Array(choices.size) { choices[it].gains.toIntArray() } }
+        val matching = remember(visibleGains, phone.enabled, phone.gains) {
+            PresetCore.matching(visibleGains, if (phone.enabled) phone.gains else null)
+        }
         val sentinel = if (phone.enabled) "当前自定义曲线" else "未启用 EQ"
         Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
             SuperSwitch(title = "仅显示收藏", checked = onlyFavorites,
