@@ -17,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -229,8 +228,8 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                     choose(mode)
                 }.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), fontSize = 17.sp,
-                        color = if (device.connected && device.values["noise"] == mode) Color(0xff3482ff) else MiuixTheme.colorScheme.onSurface)
-                    if (device.connected && device.values["noise"] == mode) Text("✓", color = Color(0xff3482ff), fontSize = 20.sp)
+                        color = if (device.connected && device.values["noise"] == mode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+                    if (device.connected && device.values["noise"] == mode) Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 20.sp)
                 }
             }
         }

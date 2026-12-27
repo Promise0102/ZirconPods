@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         if (uri != null) readEqFile(uri) else eqImportHint = "已取消文件选择"
     }
     private val specs = ZirconProtocol.controls().associateBy { it.key }
-    private val accent = Color(0xff3482ff)
+    private val accent: Color @Composable get() = MiuixTheme.colorScheme.primary
     private val background: Color @Composable get() = MiuixTheme.colorScheme.background
     private val muted: Color @Composable get() = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     @Composable private fun EarBadge(letter: String, label: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.ic_earbud), label, Modifier.size(64.dp).graphicsLayer(scaleX = if (letter == "R") -1f else 1f))
-            Text(letter, Modifier.padding(top = 12.dp).clip(CircleShape).background(accent).padding(horizontal = 9.dp, vertical = 3.dp), color = Color.White, fontSize = 15.sp)
+            Text(letter, Modifier.padding(top = 12.dp).clip(CircleShape).background(accent).padding(horizontal = 9.dp, vertical = 3.dp), color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp)
         }
     }
 

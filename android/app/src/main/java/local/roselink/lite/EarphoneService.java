@@ -78,6 +78,12 @@ public final class EarphoneService extends Service implements BluetoothControlle
         phoneEq = new PhoneEqEngine(this, this::onPhoneEqChanged);
     }
     @Override public IBinder onBind(Intent intent) { return binder; }
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        // SystemUI resolves the new XML colors, but bitmap mode icons and text
+        // colors in RemoteViews have to be republished by the service.
+        if (!destroying) scheduleNotification();
+    }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (SoundEngine.START.equals(action)) {

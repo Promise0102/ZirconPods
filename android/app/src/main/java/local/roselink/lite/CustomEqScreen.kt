@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enablePhone: (IntArray, Boolean) -> Unit,
     disablePhone: () -> Unit, retryPhone: () -> Unit, copyPhoneDiagnostics: () -> Unit,
     importFile: () -> Unit, imported: GraphicEqFile.Curve?, importHint: String, consumeImport: () -> Unit) {
-    val accent = Color(0xff3482ff)
+    val accent = MiuixTheme.colorScheme.primary
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     var presets by remember { mutableStateOf(store.load()) }
     var selectedId by rememberSaveable { mutableStateOf("") }

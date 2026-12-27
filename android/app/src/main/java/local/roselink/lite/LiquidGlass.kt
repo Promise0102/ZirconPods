@@ -4,7 +4,8 @@ package local.roselink.lite
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -21,6 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.isSpecified
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -30,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -45,16 +52,74 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 // Use the in-app theme, which can differ from Android's current appearance.
 @Composable private fun darkGlass() = MiuixTheme.colorScheme.surface.luminance() < .45f
 
-private val ink = Color(0xff163863)
-private val ice = Color(0xff96ccff)
-private val cobalt = Color(0xff175fce)
+private val ink = Color(0xff252524)
+private val pearl = Color(0xffefeeeb)
 
-/** Light follows the finger. The small release glint also works on very short taps in a scroll view. */
+/** Touch-down feedback is independent of the scrollable parent's delayed click.
+ * All changes are visual only. The clickable keeps the original hit area.
+ * A short tap finishes its down stroke before returning. A scroll cancels it.
+ */
+@Stable
+internal class LensTouch(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val amount = Animatable(0f)
+    private var movement: Job? = null
+    var contact by mutableStateOf(Offset.Unspecified)
+        private set
+    val depth get() = amount.value
+
+    private fun press(position: Offset) {
+        contact = position
+        movement?.cancel()
+        movement = scope.launch {
+            amount.animateTo(1f, tween(72, easing = LinearOutSlowInEasing))
+        }
+    }
+    private fun release(cancelled: Boolean) {
+        val down = movement
+        if (cancelled) down?.cancel()
+        movement = scope.launch {
+            down?.join()
+            amount.animateTo(0f, tween(if (cancelled) 80 else 135, easing = LinearOutSlowInEasing))
+        }
+    }
+    fun input(enabled: Boolean) = Modifier.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            press(down.position)
+            var cancelled = true
+            try {
+                // clickable consumes the down during Main. Only subsequent moves
+                // indicate that the parent has taken over a scrolling gesture.
+                awaitPointerEvent(PointerEventPass.Final)
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val p = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!p.pressed) { cancelled = false; break }
+                    if (p.isConsumed || event.changes.size != 1 ||
+                        p.position.x !in 0f..size.width.toFloat() ||
+                        p.position.y !in 0f..size.height.toFloat()) break
+                    contact = p.position
+                }
+            } finally {
+                release(cancelled)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberLensTouch(): LensTouch {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { LensTouch(scope) }
+}
+
 @Composable
 internal fun GlassButton(
     text: String,
@@ -65,103 +130,97 @@ internal fun GlassButton(
 ) {
     val dark = darkGlass()
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
-    val pressure by animateFloatAsState(
-        if (pressed && enabled) 1f else 0f,
-        spring(dampingRatio = if (pressed) .89f else .51f, stiffness = 590f), label = "Glass pressure"
-    )
-    val tint by animateFloatAsState(if (selected) 1f else 0f, tween(190), label = "Glass tint")
-    val glint = remember { Animatable(0f) }
-    var clicks by remember { mutableIntStateOf(0) }
-    var touch by remember { mutableStateOf(Offset.Unspecified) }
-    LaunchedEffect(clicks) {
-        if (clicks > 0) {
-            glint.snapTo(1f)
-            glint.animateTo(0f, tween(350))
-        }
-    }
+    val pressed by interactions.collectIsPressedAsState()
+    val keyPress by animateFloatAsState(if (focused && pressed) 1f else 0f, tween(85), label = "Key press")
+    val touch = rememberLensTouch()
+    val fill by animateFloatAsState(if (selected) 1f else 0f,
+        tween(if (selected) 185 else 135, easing = FastOutSlowInEasing), label = "Glass selection")
+    // The two text layers share geometry. Each always has its own contrasting
+    // background, including midway through the reveal. Only one is announced.
+    val mask = remember { Path() }
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
+    val labelInset = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
     Box(
         modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .graphicsLayer {
-                scaleX = 1f - .037f * pressure
-                scaleY = 1f - .078f * pressure
-                alpha = if (enabled) 1f else .48f
-            }
-            .shadow(2.dp, CircleShape, clip = false, ambientColor = ink, spotColor = ink)
-            .clip(CircleShape)
-            .drawBehind {
-                val point = if (touch == Offset.Unspecified) center else touch
-                drawLens(dark, tint, point, pressure.coerceIn(0f, 1f), glint.value, focused)
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                // Observe positions only. The clickable and parent scroll own the gesture.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touch = down.position
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                            .firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        touch = change.position
-                    }
-                }
-            }
+            .then(touch.input(enabled))
             .semantics { if (selected) this.selected = true }
             .clickable(interactions, indication = null, enabled = enabled, role = Role.Button) {
-                clicks++
+                origin = touch.contact
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .graphicsLayer {
+                val depth = maxOf(touch.depth, keyPress)
+                translationY = .9.dp.toPx() * depth
+                // Uniform scale with a fixed upper bound on the edge displacement.
+                val scale = 1f - minOf(.024f, 3.2.dp.toPx() / size.width.coerceAtLeast(1f)) * depth
+                scaleX = scale
+                scaleY = scale
+                alpha = if (enabled) 1f else .45f
+            }
+            .shadow(1.dp, CircleShape, clip = false, ambientColor = ink, spotColor = ink)
+            .clip(CircleShape)
+            .drawBehind { drawLens(dark, false, touch.contact, maxOf(touch.depth, keyPress), focused) },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text, color = if (selected || dark) Color.White else ink,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            fontSize = 15.sp, textAlign = TextAlign.Center
-        )
+        Text(text, modifier = labelInset, color = if (dark) pearl else ink,
+            fontWeight = FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Box(Modifier.matchParentSize().clearAndSetSemantics {}
+            .drawWithContent {
+                val progress = fill
+                if (progress >= 1f) drawContent()
+                else if (progress > 0f && size.minDimension > 0f) {
+                    val o = if (origin.isSpecified) origin else center
+                    val extent = hypot(maxOf(o.x, size.width - o.x), maxOf(o.y, size.height - o.y))
+                    mask.reset()
+                    mask.addOval(Rect(o, (extent + 1f) * progress))
+                    clipPath(mask) { this@drawWithContent.drawContent() }
+                }
+            }
+            .drawBehind { drawLens(dark, true, touch.contact, maxOf(touch.depth, keyPress), focused) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text, modifier = labelInset, color = if (dark) ink else Color.White,
+                fontWeight = FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 
 private fun DrawScope.drawLens(
-    dark: Boolean, tint: Float, point: Offset, pressure: Float, glint: Float, focused: Boolean
+    dark: Boolean, active: Boolean, contact: Offset, depth: Float, focused: Boolean
 ) {
     if (size.minDimension <= 0f) return
     val radius = CornerRadius(size.minDimension / 2f)
-    val top = if (dark) Color(0xc63a526e) else Color(0xc7f5fbff)
-    val bottom = if (dark) Color(0xb4202e43) else Color(0xb8cddff8)
-    drawRoundRect(
-        Brush.verticalGradient(
-            0f to lerp(top, Color(0xf53483e7), tint),
-            .48f to lerp(bottom, Color(0xfa1358bc), tint),
-            1f to lerp(top, Color(0xf21d6ce2), tint)
-        ), cornerRadius = radius
-    )
-    // Two opposing caustics, plus a fine beveled perimeter. No background capture or blur permission.
-    val light = Color.White.copy(alpha = if (dark) .19f else .48f - .27f * tint)
-    drawRoundRect(Brush.radialGradient(listOf(light, Color.Transparent),
-        Offset(size.width * .25f, -size.height * .3f), size.height * .85f), cornerRadius = radius)
-    drawRoundRect(Brush.radialGradient(listOf(ice.copy(alpha = .32f), Color.Transparent),
-        Offset(size.width * .84f, size.height * 1.4f), size.height), cornerRadius = radius)
-    if (pressure > 0f || glint > 0f) {
-        val center = Offset(point.x.coerceIn(0f, size.width), point.y.coerceIn(0f, size.height))
-        val reach = size.height * 1.1f + size.width * (1f - glint) * .42f
-        drawRoundRect(Brush.radialGradient(listOf(
-            Color.White.copy(alpha = .16f * pressure + .12f * glint),
-            ice.copy(alpha = .18f * maxOf(pressure, glint)), Color.Transparent
-        ), center, reach), cornerRadius = radius)
+    val charcoal = dark != active
+    val tone = when {
+        charcoal && active -> listOf(Color(0xff434341), Color(0xff252524), Color(0xff333331))
+        charcoal -> listOf(Color(0xe0494947), Color(0xd6373736), Color(0xe03d3d3b))
+        active -> listOf(Color.White, Color(0xffe6e5e1), Color(0xfff2f1ef))
+        else -> listOf(Color(0xfaffffff), Color(0xdbededea), Color(0xeae5e5e2))
+    }
+    drawRoundRect(Brush.verticalGradient(tone), cornerRadius = radius)
+    val x = if (contact.isSpecified) contact.x.coerceIn(0f, size.width) else center.x
+    val y = if (contact.isSpecified) contact.y.coerceIn(0f, size.height) else center.y
+    if (depth > 0f) {
+        drawRoundRect((if (charcoal) Color.Black else ink).copy(alpha = .075f * depth), cornerRadius = radius)
+        // Local reflection tracks the press. No release flash or idle shimmer.
+        drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(alpha = depth * if (charcoal) .12f else .42f),
+            Color.White.copy(alpha = 0f)), Offset(x, y * .6f), size.height * 1.24f), cornerRadius = radius)
     }
     val rim = if (focused) 2.dp.toPx() else 1.dp.toPx()
-    if (size.minDimension > rim) {
-        val edge = if (focused) { if (dark) ice else cobalt } else Color.White.copy(alpha = .89f)
-        drawRoundRect(
-            Brush.verticalGradient(listOf(edge, if (focused) edge else ice.copy(alpha = .32f),
-                if (focused) edge else cobalt.copy(alpha = .25f))),
-            topLeft = Offset(rim / 2, rim / 2), size = Size(size.width - rim, size.height - rim),
-            cornerRadius = CornerRadius(radius.x - rim / 2), style = Stroke(rim)
-        )
+    if (size.minDimension <= rim) return
+    val edge = if (focused) {
+        val c = if (charcoal) pearl else ink
+        Brush.verticalGradient(listOf(c, c))
+    } else {
+        Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = if (charcoal) .26f else .95f),
+            (if (charcoal) Color.White else ink).copy(alpha = .085f),
+            (if (charcoal) Color.White else ink).copy(alpha = .15f)))
     }
+    drawRoundRect(edge, topLeft = Offset(rim / 2, rim / 2),
+        size = Size(size.width - rim, size.height - rim),
+        cornerRadius = CornerRadius(radius.x - rim / 2), style = Stroke(rim))
 }
 
 @Composable
@@ -182,10 +241,10 @@ internal fun GlassSlider(
     val focused by interactions.collectIsFocusedAsState()
     var dragging by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
-        if (dragging || focused) 1f else 0f, spring(.62f, 530f), label = "Thumb lift"
+        if (dragging || focused) 1f else 0f, tween(115, easing = LinearOutSlowInEasing), label = "Thumb lift"
     )
     val fraction by animateFloatAsState(
-        current / 100f, if (dragging) snap() else spring(.86f, 350f), label = "Glass fill"
+        current / 100f, if (dragging) snap() else tween(175, easing = LinearOutSlowInEasing), label = "Glass fill"
     )
     fun adjust(newValue: Int): Boolean {
         val next = newValue.coerceIn(0, 100)
@@ -217,7 +276,7 @@ internal fun GlassSlider(
             Text(label, Modifier.weight(1f), fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
             Spacer(Modifier.width(8.dp))
             Text("$current%", Modifier.clearAndSetSemantics {}, fontSize = 14.sp,
-                fontWeight = FontWeight.Medium, color = if (dark) ice else cobalt)
+                fontWeight = FontWeight.Medium, color = if (dark) pearl else ink)
         }
         Canvas(Modifier.fillMaxWidth().height(48.dp).pointerInput(enabled, rtl) {
             if (!enabled) return@pointerInput
@@ -262,25 +321,25 @@ internal fun GlassSlider(
             val height = 10.dp.toPx()
             val round = CornerRadius(height / 2)
             val top = y - height / 2
-            val base = if (dark) Color(0xff354253) else Color(0xffdfebf9)
+            val base = if (dark) Color(0xff494947) else Color(0xffdfdfdc)
             drawRoundRect(Brush.verticalGradient(listOf(base, base.copy(alpha = .54f)), top, top + height),
                 Offset(inset - round.x, top), Size(width + height, height), round)
             if (amount > 0f) {
                 drawRoundRect(
-                    Brush.horizontalGradient(listOf(cobalt, Color(0xff40b9fa)), inset, size.width - inset),
+                    Brush.horizontalGradient(if (dark) listOf(Color(0xffb0afaa), pearl) else listOf(ink, Color(0xff64645f)), inset, size.width - inset),
                     Offset((if (rtl) x else inset) - round.x, top), Size(width * amount + height, height), round
                 )
             }
             val pos = Offset(x, y)
-            val radius = 13.dp.toPx() + 3.dp.toPx() * lift
+            val radius = 13.dp.toPx() + 1.5.dp.toPx() * lift
             val shade = pos + Offset(0f, 2.dp.toPx())
             drawCircle(Brush.radialGradient(listOf(ink.copy(alpha = .4f), Color.Transparent),
                 shade, radius * 1.48f), radius * 1.48f, shade)
-            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xf1e2f6ff), Color(0xd68dc6ff)),
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xfff7f7f5), Color(0xffc4c4be)),
                 pos - Offset(.23f * radius, .42f * radius), 1.42f * radius), radius, pos)
-            drawCircle(if (focused) cobalt else Color.White, radius, pos,
+            drawCircle(if (focused) ink else Color.White, radius, pos,
                 style = Stroke(if (focused) 2.dp.toPx() else 1.dp.toPx()))
-            drawCircle(cobalt.copy(alpha = .78f), radius * .26f, pos)
+            drawCircle(ink.copy(alpha = .78f), radius * .26f, pos)
         }
     }
 }

@@ -1,8 +1,9 @@
 <resources>
-    <color name="glass_top">#835575A0</color>
-    <color name="glass_mid">#8034486A</color>
-    <color name="glass_bottom">#80405371</color>
-    <color name="glass_edge">#6675C2FF</color>
+    <color name="glass_top">#C3575755</color>
+    <color name="glass_mid">#C6363635</color>
+    <color name="glass_bottom">#BA424241</color>
+    <color name="glass_edge">#3FFFFFFF</color>
+    <color name="glass_ripple">#32FFFFFF</color>
     <color name="notification_card">#00000000</color>
     <color name="notification_panel">#00000000</color>
     <color name="notification_button">#30FFFFFF</color>

@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.RoseLinkLite" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#3482FF</item>
+        <item name="android:colorAccent">#2C2C2B</item>
         <item name="android:windowBackground">#F7F7F7</item>
         <item name="android:statusBarColor">#F7F7F7</item>
         <item name="android:navigationBarColor">#F7F7F7</item>
@@ -12,7 +12,7 @@
     </style>
     <style name="Theme.RoseLinkLite.Dark" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#3482FF</item>
+        <item name="android:colorAccent">#F1F0ED</item>
         <item name="android:windowBackground">#101010</item>
         <item name="android:statusBarColor">#101010</item>
         <item name="android:navigationBarColor">#101010</item>
@@ -25,9 +25,10 @@
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowMinWidthMajor">90%</item>
         <item name="android:windowMinWidthMinor">90%</item>
-        <item name="android:colorAccent">#3482FF</item>
+        <item name="android:colorAccent">#2C2C2B</item>
     </style>
     <style name="Theme.NotificationPanel.Dark" parent="Theme.NotificationPanel">
+        <item name="android:colorAccent">#F1F0ED</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>

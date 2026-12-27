@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpSize
@@ -47,7 +48,21 @@ private fun appearanceMode(): Pair<SharedPreferences, Int> {
 internal fun ZirconTheme(activity: Activity, content: @Composable () -> Unit) {
     val (_, mode) = appearanceMode()
     val dark = mode == 2 || (mode == 0 && isSystemInDarkTheme())
-    val colors = if (dark) darkColorScheme() else lightColorScheme()
+    val colors = if (dark) darkColorScheme(
+        primary = Color(0xfff1f0ed), onPrimary = Color(0xff20201f),
+        primaryVariant = Color(0xffd6d5d1), onPrimaryVariant = Color(0xff212120),
+        primaryContainer = Color(0xff41413f), onPrimaryContainer = Color(0xfffaf9f6),
+        disabledPrimaryButton = Color(0xff444443), disabledOnPrimaryButton = Color(0xff9e9e9b),
+        disabledPrimarySlider = Color(0xff61615f),
+        disabledPrimary = Color(0xff5c5b59), disabledOnPrimary = Color(0xff2e2e2d)
+    ) else lightColorScheme(
+        primary = Color(0xff2c2c2b), onPrimary = Color.White,
+        primaryVariant = Color(0xff464644), onPrimaryVariant = Color.White,
+        primaryContainer = Color(0xffe9e8e5), onPrimaryContainer = Color(0xff222220),
+        disabledPrimaryButton = Color(0xffe6e5e3), disabledOnPrimaryButton = Color(0xff959591),
+        disabledPrimarySlider = Color(0xffc4c4c0),
+        disabledPrimary = Color(0xffcecdca), disabledOnPrimary = Color(0xfff5f5f4)
+    )
     SideEffect {
         @Suppress("DEPRECATION")
         activity.window.decorView.systemUiVisibility = activity.window.decorView.systemUiVisibility.let {

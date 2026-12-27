@@ -42,14 +42,14 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 `test.ps1` 先运行 Rust 单元测试，再用主机原生库和 JVM 的 `-Xcheck:jni` 执行 Java 回归测试。构建脚本会校验 APK 签名与 ZIP 对齐，并检查混淆后的 DEX、JNI 符号、回调和 ELF 段对齐。可从 `android` 目录独立复查。
 
 ```powershell
-.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.16.0-beta.1.apk
+.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.16.0-beta.2.apk
 . .\rust-env.ps1
 $env:CARGO_TARGET_DIR = Join-Path $env:TEMP "ZirconPods-lint"
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
-0.16.0-beta.1 通过 30 项 Rust 测试和 704 项 Java/JNI 检查。音效中心通过 `ViperDsp` 持有每条流的整数句柄，Rust 维护该流的滤波、混响和压缩状态，关闭时释放。参数与样本经 JNI 传入，不持有 JVM 指针。详见 [音效中心](../音效中心.md)。尚需在 OPPO Find N2 与 ROSE Zircon 上完成以下验证。
+0.16.0 版本的音频核心已通过 30 项 Rust 测试和 704 项 Java/JNI 检查。音效中心通过 `ViperDsp` 持有每条流的整数句柄，Rust 维护该流的滤波、混响和压缩状态，关闭时释放。参数与样本经 JNI 传入，不持有 JVM 指针。详见 [音效中心](../音效中心.md)。尚需在 OPPO Find N2 与 ROSE Zircon 上完成以下验证。
 
 1. 从 0.14.0 覆盖安装，检查旧的自定义预设、收藏和主题，重启后再次核对。
 2. 开盒连接，查看左右耳及盒子电量。断开后重连，检查手动断开的行为和前后台切换。

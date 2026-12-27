@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.widget.RemoteViews;
@@ -17,14 +18,22 @@ final class NoiseNotification {
     private static final int[] LABELS = {R.id.label_anc, R.id.label_wind, R.id.label_transparency, R.id.label_normal};
     private final Context context;
     private final Bitmap[][] icons = new Bitmap[4][2];
+    private boolean night;
 
     NoiseNotification(Context context) {
         this.context = context;
+        updateIcons();
+    }
+    private void updateIcons() {
+        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        if (icons[0][0] != null && night == dark) return;
+        night = dark;
         float density = Math.min(2f, context.getResources().getDisplayMetrics().density);
         int size = Math.round(52 * density);
         for (int i = 0; i < 4; i++) for (int selected = 0; selected < 2; selected++) {
             Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            NoiseModeDrawable drawable = new NoiseModeDrawable(KINDS[i], selected == 1, density);
+            NoiseModeDrawable drawable = new NoiseModeDrawable(KINDS[i], selected == 1, density, night);
             drawable.setBounds(0, 0, size, size);
             drawable.draw(new Canvas(bitmap));
             icons[i][selected] = bitmap;
@@ -41,6 +50,7 @@ final class NoiseNotification {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     Notification build(DeviceState state, NoiseModeSelection modes, PhoneEqState audio) {
+        updateIcons();
         PendingIntent open = PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class).setAction(LiveConnectionNotification.ACTION_OPEN_CONTROLS)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -75,7 +85,7 @@ final class NoiseNotification {
             String label = NoiseModeSelection.label(MODES[i]);
             expanded.setImageViewBitmap(ICONS[i], icons[i][selected ? 1 : 0]);
             expanded.setTextViewText(LABELS[i], label);
-            expanded.setTextColor(LABELS[i], selected ? 0xff168aff : text);
+            expanded.setTextColor(LABELS[i], selected ? text : context.getColor(R.color.notification_muted));
             expanded.setBoolean(BUTTONS[i], "setEnabled", state.connected);
             expanded.setContentDescription(BUTTONS[i], label + (selected ? "，耳机已确认" : "，点击切换")
                     + (state.connected ? "" : "，连接后可用"));
@@ -134,7 +144,7 @@ final class NoiseNotification {
                 .setContentIntent(processing && !state.connected ? sound : open)
                 .setCustomContentView(compact).setCustomBigContentView(expanded)
                 .setStyle(new Notification.DecoratedCustomViewStyle())
-                .setColor(0xff3482ff).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                .setColor(0xff555552).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                 .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .build();
     }

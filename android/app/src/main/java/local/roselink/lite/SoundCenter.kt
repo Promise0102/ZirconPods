@@ -3,7 +3,8 @@ package local.roselink.lite
 
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,15 +32,16 @@ private val night: Boolean @Composable get() = MiuixTheme.colorScheme.surface.lu
 
 /** A drawing of the selected settings. It only moves as the mix changes, never polls audio. */
 @Composable private fun Ribbon(levels: IntArray, compact: Boolean = false) {
-    val low by animateFloatAsState(levels[0] / 100f, spring(.75f, 160f), label = "Bass ribbon")
-    val high by animateFloatAsState((levels[1] + levels[6]) / 200f, spring(.75f, 170f), label = "Treble ribbon")
-    val field by animateFloatAsState((levels[3] + levels[5]) / 200f, spring(.8f, 155f), label = "Space ribbon")
+    val morph = tween<Float>(230, easing = LinearOutSlowInEasing)
+    val low by animateFloatAsState(levels[0] / 100f, morph, label = "Bass ribbon")
+    val high by animateFloatAsState((levels[1] + levels[6]) / 200f, morph, label = "Treble ribbon")
+    val field by animateFloatAsState((levels[3] + levels[5]) / 200f, morph, label = "Space ribbon")
     val dark = night
     Canvas(Modifier.fillMaxWidth().height(if (compact) 35.dp else 74.dp)) {
         val w = size.width
         val h = size.height
-        val colors = if (dark) listOf(Color(0xff7799ff), Color(0xff5ee0ff), Color(0xffb4a0ff))
-            else listOf(Color(0xff425bea), Color(0xff009cf8), Color(0xff8369ef))
+        val colors = if (dark) listOf(Color(0xffbcbab5), Color(0xffffdab0), Color(0xfff6f4ed))
+            else listOf(Color(0xff393837), Color(0xffab794e), Color(0xff66605b))
         val gradient = Brush.horizontalGradient(colors)
         val trace = Path()
         val lines = if (compact) 11 else 23
@@ -60,8 +62,8 @@ private val night: Boolean @Composable get() = MiuixTheme.colorScheme.surface.lu
 
 @Composable private fun Frosted(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val dark = night
-    val shades = if (dark) listOf(Color(0xff18294b), Color(0xff173c4c), Color(0xff282345))
-        else listOf(Color(0xffe1ebff), Color(0xffd5f4fc), Color(0xffeae3ff))
+    val shades = if (dark) listOf(Color(0xff252524), Color(0xff383634), Color(0xff222221))
+        else listOf(Color(0xffebeae7), Color(0xfff7f5f0), Color(0xffe4e3e0))
     Column(modifier.clip(RoundedCornerShape(23.dp)).background(Brush.linearGradient(shades))
         .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
@@ -130,7 +132,7 @@ private val night: Boolean @Composable get() = MiuixTheme.colorScheme.surface.lu
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("蝰蛇音效", fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        color = if (night) Color(0xffa0dcff) else Color(0xff225bba))
+                        color = if (night) Color(0xffddd9d4) else Color(0xff56534f))
                     Text(title(phone.soundPreset), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Text(summary, fontSize = 13.sp, modifier = Modifier.widthIn(max = 138.dp))

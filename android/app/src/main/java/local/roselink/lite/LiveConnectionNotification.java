@@ -116,7 +116,7 @@ final class LiveConnectionNotification {
                         .setContentText(content).setStyle(new Notification.BigTextStyle().bigText(content))
                         .setContentIntent(open).setDeleteIntent(dismiss)
                         .setCategory(Notification.CATEGORY_PROGRESS).setOngoing(true).setOnlyAlertOnce(true)
-                        .setShowWhen(false).setColor(0xff3482ff).setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setShowWhen(false).setColor(0xff555552).setVisibility(Notification.VISIBILITY_PRIVATE)
                         .setTimeoutAfter(state.connected ? Math.max(1, window.remaining(SystemClock.elapsedRealtime())) : 95000);
                 if (!state.connected) builder.setProgress(0, 0, true); // Actual indeterminate connection, no invented percentage.
                 Bundle extras = new Bundle(); extras.putBoolean(REQUEST_PROMOTION, true); builder.addExtras(extras);
