@@ -36,7 +36,11 @@ final class NoiseNotification {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
-    Notification build(DeviceState state, NoiseModeSelection modes) {
+    private PendingIntent soundCommand(int code, String action) {
+        return PendingIntent.getService(context, code, new Intent(context, EarphoneService.class).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    Notification build(DeviceState state, NoiseModeSelection modes, PhoneEqState audio) {
         PendingIntent open = PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class).setAction(LiveConnectionNotification.ACTION_OPEN_CONTROLS)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -44,6 +48,9 @@ final class NoiseNotification {
         PendingIntent controls = panel(80, NotificationPanelActivity.ACTION_CONTROLS);
         PendingIntent level = panel(81, NotificationPanelActivity.ACTION_LEVEL);
         PendingIntent done = panel(82, NotificationPanelActivity.ACTION_DONE);
+        PendingIntent sound = panel(83, NotificationPanelActivity.ACTION_SOUND);
+        boolean processing = audio.soundRoute != SoundProfile.OFF;
+        String profile = SoundProfile.title(audio.soundPreset);
         PendingIntent disconnect = PendingIntent.getService(context, 20,
                 new Intent(context, EarphoneService.class).setAction(EarphoneService.ACTION_DISCONNECT),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -56,6 +63,7 @@ final class NoiseNotification {
         compact.setOnClickPendingIntent(R.id.notification_header, open);
         compact.setOnClickPendingIntent(R.id.notification_switch, controls);
         compact.setOnClickPendingIntent(R.id.notification_disconnect, disconnect);
+        compact.setContentDescription(R.id.notification_switch, "打开噪声控制和蝰蛇音效");
 
         RemoteViews expanded = new RemoteViews(context.getPackageName(), R.layout.notification_expanded);
         expanded.setTextViewText(R.id.notification_title, title);
@@ -63,7 +71,7 @@ final class NoiseNotification {
         expanded.setTextViewText(R.id.battery_right, EarphoneCardContent.battery(state.connected, state.rightBattery));
         expanded.setTextViewText(R.id.battery_case, EarphoneCardContent.battery(state.connected, state.caseBattery));
         for (int i = 0; i < MODES.length; i++) {
-            boolean selected = modes.confirmed() == MODES[i];
+            boolean selected = modes.confirmed() == MODES[i] || (MODES[i] == 1 && modes.confirmed() == 6);
             String label = NoiseModeSelection.label(MODES[i]);
             expanded.setImageViewBitmap(ICONS[i], icons[i][selected ? 1 : 0]);
             expanded.setTextViewText(LABELS[i], label);
@@ -81,6 +89,7 @@ final class NoiseNotification {
         expanded.setFloat(R.id.notification_anc_level, "setAlpha", EarphoneCardContent.canSetAncLevel(state) ? 1f : .45f);
         expanded.setOnClickPendingIntent(R.id.notification_anc_level, level);
         expanded.setOnClickPendingIntent(R.id.notification_more, open);
+        expanded.setOnClickPendingIntent(R.id.notification_sound, sound);
         expanded.setOnClickPendingIntent(R.id.notification_done, done);
         String status = state.connecting ? "正在连接耳机…" : "当前：" + NoiseModeSelection.label(modes.confirmed());
         if (state.connected && modes.requested() != NoiseModeSelection.UNKNOWN)
@@ -89,9 +98,40 @@ final class NoiseNotification {
         expanded.setTextViewText(R.id.notification_status, status);
         compact.setBoolean(R.id.notification_disconnect, "setEnabled", state.connected || state.connecting);
         compact.setFloat(R.id.notification_disconnect, "setAlpha", state.connected || state.connecting ? 1f : .45f);
+        if (processing) {
+            PendingIntent next = soundCommand(84, SoundEngine.NEXT);
+            PendingIntent stop = soundCommand(85, SoundEngine.END);
+            String source = audio.soundRoute == SoundProfile.LOCAL ? "试听" :
+                    audio.soundRoute == SoundProfile.CAPTURE ? "播放捕获" : "兼容";
+            String summary = source + " · " + profile;
+            expanded.setTextViewText(R.id.notification_sound, "切换 · " + profile);
+            expanded.setContentDescription(R.id.notification_sound, summary + "，点击切换下一个音效");
+            expanded.setOnClickPendingIntent(R.id.notification_sound, next);
+            expanded.setTextViewText(R.id.notification_done, "停止音效");
+            expanded.setContentDescription(R.id.notification_done, "停止音效或本地试听");
+            expanded.setOnClickPendingIntent(R.id.notification_done, stop);
+            expanded.setTextViewText(R.id.notification_more, "选音效");
+            expanded.setContentDescription(R.id.notification_more, "选择蝰蛇音效预设");
+            expanded.setOnClickPendingIntent(R.id.notification_more, sound);
+            expanded.setTextViewText(R.id.notification_status, summary + (state.connected ? "   " + status : ""));
+            if (!state.connected && !state.connecting) {
+                title = "ZirconPods · 音效中心";
+                expanded.setTextViewText(R.id.notification_title, title);
+                compact.setTextViewText(R.id.notification_title, "ZirconPods · 音效中心");
+                compact.setTextViewText(R.id.notification_batteries, summary);
+                compact.setTextViewText(R.id.notification_switch, "切换预设");
+                compact.setOnClickPendingIntent(R.id.notification_switch, sound);
+                compact.setTextViewText(R.id.notification_disconnect, "停止音效");
+                compact.setContentDescription(R.id.notification_disconnect, "停止音效或本地试听");
+                compact.setBoolean(R.id.notification_disconnect, "setEnabled", true);
+                compact.setFloat(R.id.notification_disconnect, "setAlpha", 1f);
+                compact.setOnClickPendingIntent(R.id.notification_disconnect, stop);
+            }
+        }
         return new Notification.Builder(context, EarphoneService.CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(title)
-                .setContentText(EarphoneCardContent.batteryLine(state)).setContentIntent(open)
+                .setContentText(processing && !state.connected ? "音效 · " + profile : EarphoneCardContent.batteryLine(state))
+                .setContentIntent(processing && !state.connected ? sound : open)
                 .setCustomContentView(compact).setCustomBigContentView(expanded)
                 .setStyle(new Notification.DecoratedCustomViewStyle())
                 .setColor(0xff3482ff).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)

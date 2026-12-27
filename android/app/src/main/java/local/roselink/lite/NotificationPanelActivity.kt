@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.extra.SuperDropdown
@@ -40,6 +39,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         const val ACTION_CONTROLS = "local.roselink.lite.NOTIFICATION_CONTROLS"
         const val ACTION_LEVEL = "local.roselink.lite.NOTIFICATION_LEVEL"
         const val ACTION_DONE = "local.roselink.lite.NOTIFICATION_DONE"
+        const val ACTION_SOUND = "local.roselink.lite.NOTIFICATION_SOUND"
     }
     private var device by mutableStateOf(DeviceState())
     private var pendingMode by mutableStateOf<Int?>(null)
@@ -50,6 +50,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
     private var quickPresets by mutableStateOf<List<EqLibraryPreset>>(emptyList())
     private val presetStore by lazy { CustomEqPresets(this) }
     private var levelOnly = false
+    private var soundOnly by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         applyAppearanceWindow(dialog = true)
@@ -57,6 +58,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         // Direct Activity notification actions let SystemUI end the interaction. No hidden shade APIs.
         if (intent.action == ACTION_DONE) { finish(); return }
         levelOnly = intent.action == ACTION_LEVEL
+        soundOnly = intent.action == ACTION_SOUND
         setFinishOnTouchOutside(true)
         client = BluetoothClient(this, this)
         phoneClient = PhoneEqClient(this) { next -> if (!isFinishing) phone = next.copy() }
@@ -80,21 +82,21 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                         .pointerInput(Unit) { detectTapGestures(onTap = {}) },
                         cornerRadius = 24.dp, color = MiuixTheme.colorScheme.background) {
                         AdaptiveModalContent(title = {
-                            Text(if (levelOnly) "降噪等级" else EarphoneCardContent.title(device),
+                            Text(if (soundOnly) "音效中心" else if (levelOnly) "降噪等级" else EarphoneCardContent.title(device),
                                 Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         }, body = {
-                            if (levelOnly) LevelOptions() else Controls()
-                            if (feedback.isNotEmpty()) Text(feedback, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            if (soundOnly) SoundOptions() else if (levelOnly) LevelOptions() else Controls()
+                            if (!soundOnly && feedback.isNotEmpty()) Text(feedback, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }, actions = {
                             AdaptiveActions(Modifier.fillMaxWidth()) { actionModifier ->
-                                if (!levelOnly) Button(text = "更多", modifier = actionModifier, onClick = {
+                                if (!levelOnly) GlassButton(text = if (soundOnly) "详细调音" else "更多", modifier = actionModifier, onClick = {
                                     startActivity(Intent(this@NotificationPanelActivity, MainActivity::class.java)
-                                        .setAction(LiveConnectionNotification.ACTION_OPEN_CONTROLS)
+                                        .setAction(if (soundOnly) SoundEngine.OPEN else LiveConnectionNotification.ACTION_OPEN_CONTROLS)
                                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                                     finish()
                                 })
-                                Button(text = "完成", modifier = actionModifier, onClick = { finish() })
+                                GlassButton(text = "完成", selected = true, modifier = actionModifier, onClick = { finish() })
                             }
                         })
                     }
@@ -132,7 +134,28 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         }
         Text(if (device.connected) "当前：${NoiseModeSelection.label(device.values["noise"] ?: -1)}" else "请先打开应用连接耳机",
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
+        GlassButton(if (phone.soundRoute != SoundProfile.OFF) "蝰蛇音效 · " + SoundProfile.title(phone.soundPreset)
+            else "音效中心", Modifier.fillMaxWidth(), selected = phone.soundRoute != SoundProfile.OFF) { soundOnly = true }
         EqPresets()
+    }
+    @Composable private fun SoundOptions() {
+        val active = phone.soundRoute != SoundProfile.OFF
+        Text(when (phone.soundRoute) {
+            SoundProfile.LOCAL -> "本地试听 · 全部七项效果"
+            SoundProfile.CAPTURE -> "播放器 · 全部七项效果"
+            SoundProfile.COMPAT -> "兼容模式 · 低音、清晰度、动态压缩"
+            else -> if (android.os.Build.VERSION.SDK_INT >= 28) "选择风格即可开启兼容音效。完整处理请进入详细调音。"
+                    else "选择风格后，进入详细调音开始本地试听。"
+        }, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        SoundChoices(phone) { id ->
+            if (active) phoneClient.selectSound(id)
+            else if (id == 0) { phoneClient.disable(); phoneClient.selectSound(0) }
+            else if (android.os.Build.VERSION.SDK_INT >= 28) phoneClient.startSound(SoundProfile.COMPAT, id)
+            else phoneClient.selectSound(id)
+        }
+        if (phone.soundStatus.isNotEmpty()) Text(phone.soundStatus, fontSize = 12.sp)
+        if (active) GlassButton("停止音效", Modifier.fillMaxWidth(), onClick = phoneClient::disable)
+        GlassButton("降噪与 EQ 预设", Modifier.fillMaxWidth()) { soundOnly = false }
     }
     @Composable private fun EqPresets() {
         var expanded by rememberSaveable { mutableStateOf(false) }
@@ -156,13 +179,13 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
             if (choices.isEmpty()) {
                 Text("还没有收藏的 EQ，可在自定义 EQ 页面点击星标收藏。",
                     Modifier.padding(16.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Button(text = "管理收藏", modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), onClick = {
+                GlassButton(text = "管理收藏", modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), onClick = {
                     startActivity(Intent(this@NotificationPanelActivity, MainActivity::class.java).setAction(PhoneEqEngine.OPEN)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish()
                 })
             } else {
             if (LocalAdaptiveViewport.current.separated || LocalAdaptiveViewport.current.height < 400.dp) {
-                Button(text = if (expanded) "收起 EQ 预设" else "切换 EQ 预设",
+                GlassButton(text = if (expanded) "收起 EQ 预设" else "切换 EQ 预设",
                     modifier = Modifier.fillMaxWidth().padding(12.dp), onClick = { expanded = !expanded })
                 if (expanded) choices.forEachIndexed { index, preset ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -183,7 +206,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                 })
             }
             }
-            if (phone.enabled) Button(text = "停用 EQ", modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            if (phone.enabled) GlassButton(text = "停用 EQ", modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 onClick = { phoneClient.disable() })
             Text(if (android.os.Build.VERSION.SDK_INT < 28) "手机 EQ 需要 Android 9 及以上" else phone.status,
                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 12.sp,

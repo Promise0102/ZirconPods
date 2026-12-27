@@ -8,6 +8,8 @@ mod policy;
 mod presets;
 mod protocol;
 mod session;
+mod sound;
+mod viper;
 
 /// Keep Rust unwinding on the native side and preserve an existing Java exception.
 /// A default primitive or null return is ignored by the VM when an exception is pending.

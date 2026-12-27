@@ -34,7 +34,8 @@ public final class EarphoneService extends Service implements BluetoothControlle
     private DeviceState state = new DeviceState();
     private BluetoothController controller;
     private PhoneEqEngine phoneEq;
-    private boolean eqWasEnabled;
+    private boolean eqWasEnabled, foregroundWithAudio;
+    private int lastRoute, lastPreset;
     private NoiseNotification notification;
     private LiveConnectionNotification liveConnection;
     private android.content.SharedPreferences appearance;
@@ -79,9 +80,25 @@ public final class EarphoneService extends Service implements BluetoothControlle
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (PhoneEqEngine.ENABLE.equals(action)) {
+        if (SoundEngine.START.equals(action)) {
             try {
-                enterForeground(true);
+                int route = intent.getIntExtra(SoundEngine.ROUTE, SoundProfile.OFF);
+                enterForeground(true, route);
+                phoneEq.startSound(intent);
+            } catch (RuntimeException error) {
+                phoneEq.fail("启动失败 · " + (error.getMessage() == null ? "请重新授权" : error.getMessage()));
+            }
+            finishIfDisconnected();
+        } else if (SoundEngine.NEXT.equals(action)) {
+            if (phoneEq.route() != SoundProfile.OFF)
+                phoneEq.selectSound(SoundProfile.next(phoneEq.preset()), null);
+            finishIfDisconnected();
+        } else if (SoundEngine.END.equals(action)) {
+            phoneEq.disable();
+            finishIfDisconnected();
+        } else if (PhoneEqEngine.ENABLE.equals(action)) {
+            try {
+                enterForeground(true, SoundProfile.OFF);
                 phoneEq.enable(intent.getIntArrayExtra(PhoneEqEngine.GAINS), intent.getBooleanExtra(PhoneEqEngine.GLOBAL, false));
             } catch (RuntimeException error) {
                 phoneEq.fail("无法启用手机 EQ：" + error.getClass().getSimpleName());
@@ -103,7 +120,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
                 state.connecting = true;
                 state.status = "正在连接…";
                 modes.report(false, null);
-                enterForeground(phoneEq.isEnabled());
+                enterForeground(phoneEq.isEnabled(), phoneEq.route());
                 // Recheck settings after dispatch, including cancellation while Android starts us.
                 if (automatic && !AutoConnection.eligible(this, address)) {
                     controller.disconnect();
@@ -144,20 +161,36 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     void removeListener(BluetoothController.Listener listener) { listeners.remove(listener); }
     PhoneEqEngine phoneEq() { return phoneEq; }
-    private void enterForeground(boolean withEq) {
-        if (Build.VERSION.SDK_INT >= 34) {
-            int type = withEq ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
+    private void enterForeground(boolean withEq, int route) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            int type = 0;
+            if (route == SoundProfile.CAPTURE)
+                type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            else if (route == SoundProfile.LOCAL)
+                type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            else if (Build.VERSION.SDK_INT >= 34 && withEq)
+                type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
             if (state.connected || state.connecting || launchingConnection) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
             startForeground(NOTIFICATION_ID, buildNotification(), type);
         } else startForeground(NOTIFICATION_ID, buildNotification());
+        foregroundWithAudio = withEq;
         foreground = true;
     }
     private void onPhoneEqChanged() {
         if (destroying) return;
         boolean enabled = phoneEq.isEnabled();
-        if (enabled == eqWasEnabled) return; // Parameter/status changes do not redraw the headphone card.
+        int route = phoneEq.route();
+        boolean leftAudio = foregroundWithAudio && !enabled;
+        if (!leftAudio && enabled == eqWasEnabled && lastRoute == route && lastPreset == phoneEq.preset()) return;
+        lastRoute = route;
+        lastPreset = phoneEq.preset();
         eqWasEnabled = enabled;
-        if (enabled) scheduleNotification(); else finishIfDisconnected();
+        if (leftAudio && foreground && (state.connected || state.connecting)) {
+            try { enterForeground(false, SoundProfile.OFF); }
+            catch (RuntimeException ignored) { onLog("后台服务类型切换受限"); }
+        }
+        scheduleNotification();
+        if (!enabled) finishIfDisconnected();
     }
     void scan() { controller.scan(); }
     void refresh() { controller.refresh(); }
@@ -227,7 +260,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
         while (logs.size() > 80) logs.removeFirst();
         for (BluetoothController.Listener listener : new ArrayList<>(listeners)) listener.onLog(line);
     }
-    private Notification buildNotification() { return notification.build(state, modes); }
+    private Notification buildNotification() { return notification.build(state, modes, phoneEq.snapshot()); }
     private void scheduleNotification() {
         if (foreground && !notificationScheduled) {
             notificationScheduled = true;
@@ -246,7 +279,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
         notificationScheduled = false;
         main.removeCallbacks(expireRequest);
         if (liveConnection != null) liveConnection.cancel();
-        if (foreground) { stopForeground(STOP_FOREGROUND_REMOVE); foreground = false; }
+        if (foreground) { stopForeground(STOP_FOREGROUND_REMOVE); foreground = false; foregroundWithAudio = false; }
         stopSelf(); // While the UI is bound, the idle service remains available for scanning.
     }
     @Override public void onDestroy() {

@@ -1,0 +1,7 @@
+蝰蛇音效 · Rust 移植
+本应用选取开源 RootlessViPER4Android v4.8.0 的七项效果算法，在 Rust 中重新实现，并针对立体声耳机简化参数、增加平滑切换与限幅。由 ZirconPods 贡献者于 2026-12-27 修改，按 GPL-3.0 分发。完整许可见下方 GPL-3.0 正文。
+https://github.com/alienware377/RootlessViPER4Android/tree/2637f1b39ad63f12e0e1fa4aa44cceaeefd06577
+
+鸣谢 alienware377 与项目贡献者、James Fung（JamesDSP）、Tim Schneeberger（RootlessJamesDSP）与相关贡献者。上游项目将原始音效设计归功于 ViPER520 与 zhuhang。
+参考 viperextras.c、viperextras2.c、vacuumTube.c、spectrumExtension.c 和单会话播放捕获思路。详细变更及文件校验值见源码 android/third_party/RootlessViPER4Android/UPSTREAM.md。
+ViPER4Android 商标归各自权利人所有。这是独立移植，未包含专有驱动，与 ViPER4Android 原团队和酷狗音乐无隶属或授权关系。

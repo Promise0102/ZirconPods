@@ -9,11 +9,13 @@
 | [protocol.rs](src/protocol.rs) | 收发帧格式、校验、分包拼包、电量与设置解析 | 配对、RFCOMM 套接字和读写线程 |
 | [session.rs](src/session.rs) | 连接状态转换、过期连接识别、播放器会话选择、音效状态 | 连接与释放资源、广播、系统音频设备 |
 | [eq.rs](src/eq.rs) | GraphicEQ 解析、十段曲线转换、余量和各频段参数计算 | 文件选择、DynamicsProcessing、参数回读 |
+| [viper.rs](src/viper.rs) | 立体声 PCM16 七项音效、过渡平滑、旁通与限幅 | 文件解码、播放捕获、路由检查和输出 |
+| [sound.rs](src/sound.rs) | 风格参数、原声、兼容音效十段曲线 | 自定义设置保存、系统压缩器和通知操作 |
 | [presets.rs](src/presets.rs) | 预设序列化、筛选、收藏和曲线匹配 | SharedPreferences 落盘、编辑与展示 |
 | [policy.rs](src/policy.rs) | 自动连接、模式切换、通知与弹窗条件、窗口和铰链布局规则 | Android 生命周期、通知、磁贴、Compose 与 Miuix 界面 |
 | [device_eq.rs](src/device_eq.rs) | 旧耳机 EQ 数据格式及事务的兼容性测试 | 实验入口保持关闭 |
 
-[RustCore.java](../app/src/main/java/local/roselink/lite/RustCore.java) 统一加载原生库。各模块的 Java 类声明 JNI 方法，例如 [ZirconProtocol.java](../app/src/main/java/local/roselink/lite/ZirconProtocol.java)、[SessionCore.java](../app/src/main/java/local/roselink/lite/SessionCore.java) 和 [PresetCore.java](../app/src/main/java/local/roselink/lite/PresetCore.java)。回调与字段名受 [R8 规则](../app/proguard-rules.pro) 保护。Rust 不跨调用保留 JVM 对象，状态随参数传递。调整 JNI 方法、回调或字段时请同时更新测试和 [打包检查](../verify-native.ps1)。
+[RustCore.java](../app/src/main/java/local/roselink/lite/RustCore.java) 统一加载原生库。各模块的 Java 类声明 JNI 方法，例如 [ZirconProtocol.java](../app/src/main/java/local/roselink/lite/ZirconProtocol.java)、[SessionCore.java](../app/src/main/java/local/roselink/lite/SessionCore.java) 和 [PresetCore.java](../app/src/main/java/local/roselink/lite/PresetCore.java)。回调与字段名受 [R8 规则](../app/proguard-rules.pro) 保护。Rust 不跨调用保留 JVM 对象，只有音频处理流在原生端维护独立状态。调整 JNI 方法、回调或字段时请同时更新测试和 [打包检查](../verify-native.ps1)。
 
 ## 构建
 
@@ -40,14 +42,14 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 `test.ps1` 先运行 Rust 单元测试，再用主机原生库和 JVM 的 `-Xcheck:jni` 执行 Java 回归测试。构建脚本会校验 APK 签名与 ZIP 对齐，并检查混淆后的 DEX、JNI 符号、回调和 ELF 段对齐。可从 `android` 目录独立复查。
 
 ```powershell
-.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.15.0.apk
+.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.16.0-beta.1.apk
 . .\rust-env.ps1
 $env:CARGO_TARGET_DIR = Join-Path $env:TEMP "ZirconPods-lint"
 cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
-0.15.0 通过 22 项 Rust 测试和 549 项 Java/JNI 检查。尚需在 OPPO Find N2 与 ROSE Zircon 上完成以下验证。
+0.16.0-beta.1 通过 30 项 Rust 测试和 704 项 Java/JNI 检查。音效中心通过 `ViperDsp` 持有每条流的整数句柄，Rust 维护该流的滤波、混响和压缩状态，关闭时释放。参数与样本经 JNI 传入，不持有 JVM 指针。详见 [音效中心](../音效中心.md)。尚需在 OPPO Find N2 与 ROSE Zircon 上完成以下验证。
 
 1. 从 0.14.0 覆盖安装，检查旧的自定义预设、收藏和主题，重启后再次核对。
 2. 开盒连接，查看左右耳及盒子电量。断开后重连，检查手动断开的行为和前后台切换。

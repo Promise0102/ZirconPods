@@ -6,6 +6,12 @@
 
 [下载 0.15.0 正式版 APK](https://github.com/Promise0102/ZirconPods/releases/download/v0.15.0/ZirconPods-android-v0.15.0.apk) · [更新说明与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.15.0) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
 
+## 0.16.0-beta.1 音效中心（本地测试）
+
+在首页点「音效中心 → 调音」。本地试听和兼容播放器的播放捕获使用 Rust 处理低音、清晰度、动态压缩、立体环绕、电子管暖音、空间混响和频谱扩展。兼容音效由 Android 处理前三项。展开通知可以选择风格、轮换预设或停止音效。详见 [使用说明及权限范围](android/音效中心.md)。
+
+本分支包含 [RootlessViPER4Android 的部分算法移植](android/third_party/RootlessViPER4Android/UPSTREAM.md)。使用 Android 的播放捕获需要本人授权，部分播放器不允许捕获。免 Root，无专有驱动。本机测试包沿用 0.15.0 发布签名，未发布到 GitHub。
+
 ## 0.15.0 Rust 核心重写
 
 蓝牙协议、连接状态、手机端 EQ 参数计算、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。旧连接延迟返回的刷新任务不会再改变新连接的刷新状态。
@@ -100,7 +106,7 @@ Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐
 
 ColorOS 后台管理和 Android 前台服务启动限制可能影响自动唤醒。被用户强行停止的应用需重新打开；蓝牙音频配对、音频路由仍由系统管理。原生流体云/胶囊是否显示由实际 Android API、通知授权和系统策略决定。具体耳机固件兼容性尚待实机确认。
 
-本应用无网络权限，不包含录音、AI、翻译、社区和在线固件更新。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片由用户截图经生成式背景提取得到，相关说明见 UI 文档；商标与产品外观归相应权利人。
+应用无网络权限。0.16.0-beta.1 仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片由用户截图经生成式背景提取得到，相关说明见 UI 文档。商标与产品外观归相应权利人。
 
 ## 致谢与许可证
 

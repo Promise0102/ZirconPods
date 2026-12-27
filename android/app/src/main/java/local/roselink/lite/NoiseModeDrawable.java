@@ -4,6 +4,8 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /** Circular listener glyphs matching the supplied first-screen noise-control visual language. */
@@ -15,7 +17,15 @@ public final class NoiseModeDrawable extends Drawable {
     @Override public int getIntrinsicHeight(){return Math.round(52*density);}
     @Override public void draw(Canvas c){
         c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/52f,getBounds().height()/52f);
-        p.setStyle(Paint.Style.FILL);p.setColor(selected?0xff168aff:0xffededed);c.drawCircle(26,26,selected?21:21,p);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(20,5,32,47,
+                selected?new int[]{0xff75caff,0xff1468df,0xff2682f0}:new int[]{0xfffaffff,0xffd6e8fc,0xffc1d8f4},
+                new float[]{0,.55f,1}, Shader.TileMode.CLAMP));
+        c.drawCircle(26,26,21,p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.1f);p.setColor(0xd8ffffff);
+        c.drawArc(new RectF(5.6f,5.6f,46.4f,46.4f),190,121,false,p);
+        p.setColor(0xff168aff);
         if(selected){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(26,26,25,p);}
         p.setStyle(Paint.Style.FILL);p.setColor(selected?0xffffffff:0xff606060);
         c.drawCircle(26,21,5,p);c.drawRoundRect(new RectF(17,28,35,37),4,4,p);

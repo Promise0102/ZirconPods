@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -88,6 +87,40 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     private lateinit var client: BluetoothClient
     private lateinit var phoneEqClient: PhoneEqClient
     private var phoneEq by mutableStateOf(PhoneEqState())
+    private var grantSession = 0
+    private var grantOwner = ""
+    private val soundPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) requestSoundNotification { phoneEqClient.startSound(SoundProfile.LOCAL, phoneEq.soundPreset, uri = uri) }
+    }
+    private val projectionPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val grant = result.data
+        if (result.resultCode != Activity.RESULT_OK || grant == null) toast("已取消播放捕获")
+        else if (!samePlayer()) toast("播放器会话已变化，请重试")
+        else phoneEqClient.startSound(SoundProfile.CAPTURE, phoneEq.soundPreset, grant = grant,
+            session = grantSession, owner = grantOwner)
+        grantSession = 0
+        grantOwner = ""
+    }
+    private val recordPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) requestPlaybackGrant() else toast("完整处理需要音频权限，仍可使用兼容模式或本地试听")
+    }
+    private fun samePlayer() = grantSession > 0 && phoneEq.soundSession == grantSession && phoneEq.soundOwner == grantOwner
+    private fun requestPlaybackGrant() {
+        if (!samePlayer()) { toast("请让一个兼容播放器重新开始播放"); return }
+        safe {
+            val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            projectionPicker.launch(manager.createScreenCaptureIntent())
+        }
+    }
+    private fun capturePlayer() {
+        if (Build.VERSION.SDK_INT < 29 || phoneEq.soundSession <= 0) return
+        grantSession = phoneEq.soundSession
+        grantOwner = phoneEq.soundOwner
+        requestSoundNotification {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) requestPlaybackGrant()
+            else recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     private var pendingPhoneEq: (() -> Unit)? = null
     private var importedCurve by mutableStateOf<GraphicEqFile.Curve?>(null)
     private var eqImportHint by mutableStateOf("")
@@ -137,6 +170,13 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                         .padding(horizontal = 12.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (page) {
                             "home" -> Home()
+                            "sound" -> SoundCenterScreen(phoneEq, phoneEqClient,
+                                onFile = { safe { soundPicker.launch(arrayOf("audio/*")) } },
+                                onCapture = ::capturePlayer,
+                                onCompatible = { requestSoundNotification {
+                                    phoneEqClient.startSound(SoundProfile.COMPAT, phoneEq.soundPreset.takeIf { it > 0 } ?: 1)
+                                } },
+                                onEq = { page = "custom_eq" })
                             "custom_eq" -> CustomEqScreen(remember { CustomEqPresets(this@MainActivity) },
                                 phone = phoneEq, enablePhone = { gains, global -> enablePhoneEq(gains, global) },
                                 disablePhone = { phoneEqClient.disable() }, retryPhone = { phoneEqClient.retry() },
@@ -165,6 +205,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     @Composable private fun Header() {
         val title = when (page) {
             "home" -> "ROSE Zircon"
+            "sound" -> "音效中心"
             "custom_eq" -> "自定义 EQ"
             "touch" -> "触控设置"
             "lab" -> "实验室功能"
@@ -233,6 +274,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         }
         Group {
             DeviceDropdown("eq", title = "超级大师调音")
+            SoundLauncher(phoneEq) { page = "sound" }
             Entry("自定义 EQ", "手机端十段调节 · 本地预设 · 播放器会话 / 全局兼容") { page = "custom_eq" }
         }
         Group {
@@ -355,7 +397,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                     })
             }
         }
-        Button(text = "刷新耳机设置", onClick = { client.refresh() }, enabled = device.connected, modifier = Modifier.padding(horizontal = 12.dp))
+        GlassButton(text = "刷新耳机设置", onClick = { client.refresh() }, enabled = device.connected, modifier = Modifier.padding(horizontal = 12.dp))
     }
 
     @Composable private fun FindDevice() {
@@ -388,7 +430,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         Group {
             Entry("设备信息") { page = "info" }
             Entry("诊断日志") { page = "logs" }
-            Entry("开源许可", "Rust · Equalizer314 · VLC 风格预设") { page = "licenses" }
+            Entry("开源许可", "Rust · RootlessViPER4Android · Equalizer314 · VLC") { page = "licenses" }
             Entry("通知栏控制设置") { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
             Entry("系统蓝牙设置") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         }
@@ -402,7 +444,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                 })
             Entry("系统实时更新权限", "允许后，断开并重新连接耳机进行测试") { openPromotionSettings() }
             Text(cloudStatus, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), fontSize = 12.sp, lineHeight = 19.sp, color = muted)
-            Button(text = "重新检查系统支持", onClick = { cloudStatus = LiveConnectionNotification.status(this@MainActivity) }, modifier = Modifier.padding(start = 20.dp, bottom = 18.dp))
+            GlassButton(text = "重新检查系统支持", onClick = { cloudStatus = LiveConnectionNotification.status(this@MainActivity) }, modifier = Modifier.padding(start = 20.dp, bottom = 18.dp))
         }
         Group {
             Text("ZirconPods ${BuildConfig.VERSION_NAME} · Rust 核心", Modifier.padding(start = 20.dp, top = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
@@ -413,7 +455,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     @Composable private fun Information() {
         val info = "设备名称  ${device.name}\n蓝牙地址  ${device.address.ifEmpty { "未连接" }}\n固件版本  ${device.firmware.ifEmpty { "未读取" }}\n连接状态  ${device.status}"
         Group { SelectionContainer { Text(info, Modifier.padding(20.dp), fontSize = 15.sp, lineHeight = 28.sp) } }
-        Button(text = "复制设备信息", onClick = { copy("ZirconPods 设备信息", info) }, modifier = Modifier.padding(horizontal = 12.dp))
+        GlassButton(text = "复制设备信息", onClick = { copy("ZirconPods 设备信息", info) }, modifier = Modifier.padding(horizontal = 12.dp))
     }
 
     @Composable private fun OpenSourceLicenses() {
@@ -424,6 +466,9 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                 assets.open("licenses/$it").bufferedReader().use { reader -> reader.readText() }
             }
         }
+        Group { SelectionContainer { Text(remember {
+            assets.open("licenses/ViPER-NOTICE.txt").bufferedReader().use { it.readText() }
+        }, Modifier.padding(20.dp), fontSize = 13.sp) } }
         Group {
             Text("手机端 EQ 部分移植自 Equalizer314（bearinmindcat 与贡献者），GPL-3.0。\n固定版本：90dd51a8f3e1333b7ffcfedba4e167ab3f250034\nhttps://github.com/bearinmindcat/Equalizer314\n\nZirconPods 对引擎频带、余量、服务与界面做了修改。",
                 Modifier.padding(20.dp), fontSize = 13.sp)
@@ -438,7 +483,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
 
     @Composable private fun Logs() {
         val text = logLines.joinToString("\n").ifEmpty { "暂无通信记录" }
-        Button(text = "复制日志", onClick = { copy("ZirconPods 诊断日志", text) }, modifier = Modifier.padding(horizontal = 12.dp))
+        GlassButton(text = "复制日志", onClick = { copy("ZirconPods 诊断日志", text) }, modifier = Modifier.padding(horizontal = 12.dp))
         Group { SelectionContainer { Text(text, Modifier.padding(16.dp), fontSize = 11.sp, lineHeight = 17.sp) } }
     }
 
@@ -452,9 +497,9 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                         Text("连接设备", fontSize = 25.sp, fontWeight = FontWeight.Medium)
                         Text(device.status, color = if (device.connected) accent else muted, fontSize = 14.sp)
                         Text(scanHint, fontSize = 13.sp, color = muted)
-                        Button(text = "扫描设备", submit = true, enabled = !device.connecting, modifier = Modifier.fillMaxWidth(),
+                        GlassButton(text = "扫描设备", selected = true, enabled = !device.connecting, modifier = Modifier.fillMaxWidth(),
                             onClick = { withBluetooth { safe { client.scan(); scanHint = "正在扫描，点击设备连接。" } } })
-                        Button(text = "断开当前连接", enabled = device.connected || device.connecting, modifier = Modifier.fillMaxWidth(), onClick = { safe { client.disconnect() } })
+                        GlassButton(text = "断开当前连接", enabled = device.connected || device.connecting, modifier = Modifier.fillMaxWidth(), onClick = { safe { client.disconnect() } })
                         if (records.isEmpty()) Text("尚未发现设备", fontSize = 14.sp, color = muted)
                         for (record in records) Group {
                             Entry(record.name, "${if (record.bonded) "已配对" else "附近设备"} · ${record.address}", enabled = !device.connecting) {
@@ -462,7 +507,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                             }
                         }
                     }
-                        Button(text = "返回控制界面", modifier = Modifier.fillMaxWidth(), onClick = { pairing = false })
+                        GlassButton(text = "返回控制界面", modifier = Modifier.fillMaxWidth(), onClick = { pairing = false })
                     }
                 }
             }
@@ -528,6 +573,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     }
     private fun goBack() { page = when (page) { "cycle" -> "lab"; "info", "logs", "licenses" -> "settings"; else -> "home" } }
     private fun handlePhoneEqIntent(intent: Intent) {
+        if (intent.action == SoundEngine.OPEN) { page = "sound"; pairing = false; return }
         if (intent.action == PhoneEqEngine.OPEN || intent.action == android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL) {
             page = "custom_eq"
             phoneEqClient.offerSession(intent.getIntExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, -1),
@@ -536,7 +582,9 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     }
     private fun enablePhoneEq(gains: IntArray, global: Boolean) {
         val snapshot = gains.clone()
-        val action = { phoneEqClient.enable(snapshot, global) }
+        requestSoundNotification { phoneEqClient.enable(snapshot, global) }
+    }
+    private fun requestSoundNotification(action: () -> Unit) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             && !getPreferences(MODE_PRIVATE).getBoolean("phone_eq_notification_asked", false)) {
             pendingPhoneEq = action

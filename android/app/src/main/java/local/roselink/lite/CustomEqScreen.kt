@@ -32,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.extra.SuperDropdown
@@ -113,7 +112,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
                     feedback = "风格曲线已载入编辑区，尚未保存或应用"
                 }
             }, alwaysRight = true, insideMargin = DpSize(20.dp, 20.dp))
-        Button(text = "导入 GraphicEQ 文件", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), onClick = importFile)
+        GlassButton(text = "导入 GraphicEQ 文件", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), onClick = importFile)
         Text("支持GraphicEQ文本（常见于Wavelet/AutoEQ导出），先预览再载入；不会自动启用音效。参数Filter、卷积文件和JSON暂不支持。",
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = muted, fontSize = 12.sp)
         fileReference?.let { reference ->
@@ -128,11 +127,11 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
             Text("文件声明来源：${curve.source}\n十段增益：${curve.gains.joinToString(" / ")} dB\n${curve.note}",
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fontSize = 13.sp, color = muted)
             AdaptiveActions(Modifier.fillMaxWidth().padding(16.dp)) { actionModifier ->
-                Button(text = "载入编辑区", modifier = actionModifier, onClick = {
+                GlassButton(text = "载入编辑区", modifier = actionModifier, onClick = {
                     gains = curve.gains.clone(); name = curve.name; selectedId = ""; selectedStyle = -1
                     fileReference = curve; deletePending = false; feedback = "文件曲线已载入，尚未保存或应用"; consumeImport()
                 })
-                Button(text = "取消", modifier = actionModifier, onClick = consumeImport)
+                GlassButton(text = "取消", modifier = actionModifier, onClick = consumeImport)
             }
         }
     }
@@ -158,7 +157,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth()
                 .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(16.dp)
                 .semantics { contentDescription = "音效名称，最多40个字" })
-        Button(text = when { isFavorite -> "★ 取消收藏"; draftKey != null -> "☆ 收藏这条 EQ"; else -> "☆ 保存并收藏当前曲线" },
+        GlassButton(text = when { isFavorite -> "★ 取消收藏"; draftKey != null -> "☆ 收藏这条 EQ"; else -> "☆ 保存并收藏当前曲线" },
             enabled = name.isNotBlank() && (draftKey != null || selected >= 0 || presets.size < 20),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), onClick = {
                 if (draftKey != null) {
@@ -175,7 +174,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
             })
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("均衡器", Modifier.weight(1f), color = muted, fontSize = 14.sp)
-            Button(text = "重置", onClick = { gains = IntArray(10); selectedStyle = -1; fileReference = null; feedback = "曲线已归零，尚未应用" })
+            GlassButton(text = "重置", onClick = { gains = IntArray(10); selectedStyle = -1; fileReference = null; feedback = "曲线已归零，尚未应用" })
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             val scale = LocalDensity.current.fontScale
@@ -202,14 +201,14 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         }
         Text("频率 Hz · 增益 dB · 1 dB 步进 · 窄窗口可左右滑动频段", Modifier.padding(start = 20.dp, top = 6.dp, bottom = 16.dp), color = muted, fontSize = 12.sp)
         AdaptiveActions(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { actionModifier ->
-            Button(text = if (selected >= 0) "保存修改" else "保存到手机", enabled = name.isNotBlank() && (selected >= 0 || presets.size < 20),
+            GlassButton(text = if (selected >= 0) "保存修改" else "保存到手机", enabled = name.isNotBlank() && (selected >= 0 || presets.size < 20),
                 modifier = actionModifier, onClick = {
                     val preset = EqPreset(if (selected >= 0) selectedId else UUID.randomUUID().toString(), name.trim(), gains.toList())
                     val next = if (selected >= 0) presets.toMutableList().also { it[selected] = preset } else presets + preset
                     if (store.save(next)) { presets = next; selectedId = preset.id; name = preset.name; feedback = "预设已保存；当前音效是否启用请看下方手机 EQ 状态" }
                     else feedback = "本地保存失败，请重试"
                 })
-            Button(text = if (deletePending) "确认删除" else "删除", enabled = selected >= 0,
+            GlassButton(text = if (deletePending) "确认删除" else "删除", enabled = selected >= 0,
                 modifier = actionModifier, onClick = {
                     if (!deletePending) { deletePending = true; feedback = "再次点击确认删除该手机预设" }
                     else {
@@ -222,7 +221,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         Text(if (dirty) "当前编辑尚未保存到手机" else "手机预设已保存", Modifier.padding(20.dp), color = muted, fontSize = 12.sp)
     }
     Card(Modifier.fillMaxWidth(), cornerRadius = 20.dp, color = MiuixTheme.colorScheme.surface) {
-        SuperSwitch(title = "手机端 EQ", summary = "处理本机音频，参数保存在手机",
+        SuperSwitch(title = "手机端 EQ", summary = if (phone.soundRoute != SoundProfile.OFF) "启用后将停止当前蝰蛇处理或试听" else "处理本机音频，参数保存在手机",
             checked = phone.enabled, enabled = phone.loaded && Build.VERSION.SDK_INT >= 28, insideMargin = DpSize(20.dp, 20.dp),
             onCheckedChange = { if (it) enablePhone(gains.clone(), globalMode) else disablePhone() })
         AdaptiveDropdown(title = "接入方式", items = listOf("播放器会话", "全局兼容（实验）"), selectedIndex = if (globalMode) 1 else 0,
@@ -232,12 +231,13 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         if (phone.enabled) Text("当前运行：${if (phone.global) "全局兼容" else "播放器会话"} · 已接入 ${phone.effects} 个音效\n"
             + "当前曲线：${phone.gains.joinToString(" / ")} dB\n自动输入余量：${PhoneEqCurve.headroom(phone.gains).toInt()} dB",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fontSize = 12.sp, color = muted)
-        Button(text = if (phone.enabled) "应用本页曲线到手机 EQ" else "应用曲线并启用手机 EQ",
+        GlassButton(text = if (phone.enabled) "应用本页曲线到手机 EQ" else "应用曲线并启用手机 EQ",
+            selected = true,
             enabled = phone.loaded && Build.VERSION.SDK_INT >= 28,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), onClick = { enablePhone(gains.clone(), globalMode) })
         AdaptiveActions(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { actionModifier ->
-            Button(text = "重建音效", enabled = phone.enabled, modifier = actionModifier, onClick = retryPhone)
-            Button(text = "复制手机 EQ 诊断", modifier = actionModifier, onClick = copyPhoneDiagnostics)
+            GlassButton(text = "重建音效", enabled = phone.enabled, modifier = actionModifier, onClick = retryPhone)
+            GlassButton(text = "复制手机 EQ 诊断", modifier = actionModifier, onClick = copyPhoneDiagnostics)
         }
         Text("先连接耳机再播放音乐。会话模式需要播放器公开音频会话，可重新开始播放或在播放器内选择系统均衡器。全局兼容可能被系统或播放器绕过；请试听对比，建议先关闭其他均衡器。检测不到耳机输出时暂停处理。",
             Modifier.padding(20.dp), color = muted, fontSize = 12.sp)

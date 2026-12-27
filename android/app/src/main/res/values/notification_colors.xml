@@ -1,4 +1,8 @@
 <resources>
+    <color name="glass_top">#BBFFFFFF</color>
+    <color name="glass_mid">#706F9CD8</color>
+    <color name="glass_bottom">#7497C4F5</color>
+    <color name="glass_edge">#B0FFFFFF</color>
     <!-- The SystemUI host owns the blurred surface. Do not paint an opaque card over it. -->
     <color name="notification_card">#00000000</color>
     <color name="notification_panel">#00000000</color>
