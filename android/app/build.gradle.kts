@@ -7,7 +7,7 @@ val signingDir = rootProject.file(providers.gradleProperty("zirconSigningDir").g
 android {
     namespace = "local.roselink.lite"
     compileSdk = 34
-    defaultConfig { applicationId = "local.roselink.lite"; minSdk = 26; targetSdk = 34; versionCode = 21; versionName = "0.16.0-beta.2" }
+    defaultConfig { applicationId = "local.roselink.lite"; minSdk = 26; targetSdk = 34; versionCode = 22; versionName = "0.16.0" }
     buildFeatures { compose = true; buildConfig = true }
     ndkVersion = "28.2.13676358"
     compileOptions { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }

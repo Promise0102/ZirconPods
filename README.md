@@ -1,22 +1,24 @@
 # ZirconPods
 
-![Version](https://img.shields.io/badge/version-0.15.0-blue) ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
+![Version](https://img.shields.io/badge/version-0.16.0-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
 
-为弱水时砂锆势（ROSE Zircon）耳机提供简洁的 Android 本地蓝牙控制，用于缓解官方应用连接异常带来的控制困难。最新正式版为 **0.15.0 Rust 核心重写**。应用支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
+为弱水时砂锆势（ROSE Zircon）耳机提供简洁的 Android 本地蓝牙控制，用于缓解官方应用连接异常带来的控制困难。最新正式版为 **0.16.0 免 Root 音效中心**。应用支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
 
-[下载 0.15.0 正式版 APK](https://github.com/Promise0102/ZirconPods/releases/download/v0.15.0/ZirconPods-android-v0.15.0.apk) · [更新说明与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.15.0) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
+[下载 0.16.0 正式版 APK](https://github.com/Promise0102/ZirconPods/releases/download/v0.16.0/ZirconPods-android-v0.16.0.apk) · [更新说明与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
 
-## 0.16.0-beta.2 音效中心（本地测试）
+## 0.16.0 免 Root 音效中心
 
-在首页点「音效中心 → 调音」。本地试听和兼容播放器的播放捕获使用 Rust 处理低音、清晰度、动态压缩、立体环绕、电子管暖音、空间混响和频谱扩展。兼容音效由 Android 处理前三项。展开通知可以选择风格、轮换预设或停止音效。详见 [使用说明及权限范围](android/音效中心.md)。
+在首页点「音效中心 → 调音」，选择一首本地音乐，切换「原声」和「人声」试听差别。也可以选均衡、重低音、影院或现场，拖动滑杆后自动保存到「我的调音」。展开通知可以选择风格、轮换预设或停止音效。
 
-本分支包含 [RootlessViPER4Android 的部分算法移植](android/third_party/RootlessViPER4Android/UPSTREAM.md)。使用 Android 的播放捕获需要本人授权，部分播放器不允许捕获。免 Root，无专有驱动。本机测试包沿用 0.15.0 发布签名，未发布到 GitHub。
+本地试听和播放器完整处理使用 Rust 实现七项效果，包括低音、清晰度、动态压缩、立体环绕、电子管暖音、空间混响和频谱扩展。系统兼容音效支持前三项。应用沿用旧版签名和 EQ 收藏，使用黑白灰玻璃按钮，按下时轻微下沉，选中后底色从触点展开。
+
+本版移植了 [RootlessViPER4Android 的部分算法](android/third_party/RootlessViPER4Android/UPSTREAM.md)，无需 Root 或专有驱动。只有播放器完整处理需要录音与系统共享授权，部分播放器不允许捕获。详见 [音效中心使用说明](android/音效中心.md)。
 
 ## 0.15.0 Rust 核心重写
 
 蓝牙协议、连接状态、手机端 EQ 参数计算、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。旧连接延迟返回的刷新任务不会再改变新连接的刷新状态。
 
-可从同签名的 0.14.0 或 0.15.0-rust.1 直接覆盖安装，沿用旧预设和收藏的存储格式，无新增权限。九种风格已内置，日常使用只需下载 APK。本版尚未完成手机与耳机实机联调。
+0.15.0 沿用了旧预设和收藏的存储格式，内置九种 EQ 风格。
 
 ## 0.14.0 EQ 收藏
 
@@ -65,7 +67,7 @@
 
 ## 安装与使用
 
-1. 从 [v0.15.0 正式版](https://github.com/Promise0102/ZirconPods/releases/tag/v0.15.0) 下载签名 APK，直接覆盖安装。卸载会清除本地数据。历史版本见 [v0.14.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.14.0) 和 [全部发布](https://github.com/Promise0102/ZirconPods/releases)。
+1. 从 [v0.16.0 正式版](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 下载签名 APK。可从同签名的 0.15.0 或 0.16.0 两个测试版直接覆盖安装。卸载会清除本地数据。历史版本见 [全部发布](https://github.com/Promise0102/ZirconPods/releases)。
 2. 手机系统蓝牙先配对耳机；打开应用，允许附近设备和通知权限。
 3. 点击左上角设备面板，扫描并手动连接成功一次；此后可使用自动连接。
 4. 在设置中选择“添加耳机模式磁贴”，或下拉控制中心、点击铅笔后添加“耳机模式”。
@@ -87,7 +89,7 @@ cd android
 
 Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
 
-0.15.0 通过 **22 项 Rust 单元测试和 549 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。Android 存储、蓝牙重连、折叠事件、菜单触控、后台生命周期及真实音效链仍需实机验证。
+0.16.0 通过 **30 项 Rust 单元测试和 704 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
 
 ## 协议与文档
 
@@ -106,7 +108,7 @@ Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐
 
 ColorOS 后台管理和 Android 前台服务启动限制可能影响自动唤醒。被用户强行停止的应用需重新打开；蓝牙音频配对、音频路由仍由系统管理。原生流体云/胶囊是否显示由实际 Android API、通知授权和系统策略决定。具体耳机固件兼容性尚待实机确认。
 
-应用无网络权限。0.16.0-beta.2 仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片由用户截图经生成式背景提取得到，相关说明见 UI 文档。商标与产品外观归相应权利人。
+应用无网络权限。仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片由用户截图经生成式背景提取得到，相关说明见 UI 文档。商标与产品外观归相应权利人。
 
 ## 致谢与许可证
 

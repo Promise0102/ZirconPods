@@ -35,14 +35,14 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 
 依赖与 Gradle 分发包已缓存时，可以运行 `.\test.ps1 -Offline` 和 `.\build.ps1`。Gradle 按 Cargo.lock 交叉编译 ARM64、ARMv7、x86_64 和 x86 四套库，最低 Android API 26。若直接从 Android Studio 构建，请确保 Gradle 进程能访问 Cargo 和 NDK。
 
-脚本将 APK 和 SHA-256 文件写入 `android/dist/`。首次构建会在 `android/.local/` 生成本机签名，请妥善保管并避免提交。使用新密钥自建的 APK 无法覆盖旧发布签名的版本。0.15.0 正式包沿用 0.14.0 签名，versionCode 为 19，高于 0.14.0 的 17 和 Rust 测试包的 18。降级前请备份自定义预设，卸载会清除应用数据。
+脚本将 APK 和 SHA-256 文件写入 `android/dist/`。首次构建会在 `android/.local/` 生成本机签名，请妥善保管并避免提交。使用新密钥自建的 APK 无法覆盖旧发布签名的版本。0.16.0 正式包沿用 0.15.0 发布签名，versionCode 为 22，高于 0.15.0 的 19 和两个 0.16.0 测试包的 20、21。降级前请备份自定义预设，卸载会清除应用数据。
 
 ## 验证
 
 `test.ps1` 先运行 Rust 单元测试，再用主机原生库和 JVM 的 `-Xcheck:jni` 执行 Java 回归测试。构建脚本会校验 APK 签名与 ZIP 对齐，并检查混淆后的 DEX、JNI 符号、回调和 ELF 段对齐。可从 `android` 目录独立复查。
 
 ```powershell
-.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.16.0-beta.2.apk
+.\verify-native.ps1 -Apk .\dist\ZirconPods-android-v0.16.0.apk
 . .\rust-env.ps1
 $env:CARGO_TARGET_DIR = Join-Path $env:TEMP "ZirconPods-lint"
 cargo fmt --manifest-path rust/Cargo.toml --check
