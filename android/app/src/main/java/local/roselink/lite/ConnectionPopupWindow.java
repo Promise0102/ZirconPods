@@ -20,9 +20,11 @@ final class ConnectionPopupWindow {
     long remaining(long now) { return timeLeft(phase, now); }
     static String battery(int value) { return EarphoneCardContent.battery(true, value); }
     static String text(DeviceState state) {
+        if (state.connected) return EarphoneCardContent.batteryLine(state);
         return EarphoneCardContent.line(state.connected, state.caseBattery, state.leftBattery, state.rightBattery, true);
     }
     static String chip(DeviceState state) {
-        return chipText(state.connected, state.caseBattery, state.leftBattery);
+        if (state.connected && DeviceCapabilities.headset(state.modelId)) return "耳机" + battery(state.caseBattery);
+        return chipText(state.connected, DeviceCapabilities.hasCase(state.modelId) ? state.caseBattery : -1, state.leftBattery);
     }
 }

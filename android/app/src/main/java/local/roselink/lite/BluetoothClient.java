@@ -46,20 +46,33 @@ final class BluetoothClient {
     }
     void scan() { ready(() -> service.scan()); }
     void refresh() { ready(() -> service.refresh()); }
-    void command(String key, int value) { ready(() -> service.command(key, value)); }
+    void command(String key, int value, DeviceState expected) {
+        final long connection = expected.connectionId;
+        ready(() -> service.commandFor(connection,key,value));
+    }
+    void select(String a) { ready(() -> service.selectProfile(a)); }
+    void save(BluetoothController.DeviceRecord r) { ready(() -> service.saveProfile(r)); }
+    void edit(String a,String alias,String override,boolean auto,int color) {
+        ready(() -> service.editProfile(a,alias,override,auto,color));
+    }
+    void forget(String a) { ready(() -> service.forgetProfile(a)); }
     void queryCustomEq() { ready(() -> service.queryCustomEq()); }
     void applyCustomEq(int[] gains) {
         final int[] snapshot = gains == null ? null : gains.clone();
         ready(() -> service.applyCustomEq(snapshot));
     }
-    void disconnect() { ready(() -> service.disconnect()); }
+    void disconnect() {
+        String target = DeviceStore.activeAddress(context);
+        ready(() -> { if (DeviceStore.activeAddress(context).equals(target)) service.disconnect(); });
+    }
     void autoConnect() { ready(() -> AutoConnection.start(context, AutoConnection.address(context), "打开应用")); }
     void tileClick(Runnable needsPairing) { ready(() -> service.tileClick(needsPairing)); }
     void connect(String address) {
         if (closed) return;
         // Called only after the foreground activity has obtained Bluetooth permissions.
         context.startForegroundService(new Intent(context, EarphoneService.class)
-                .setAction(EarphoneService.ACTION_CONNECT).putExtra(EarphoneService.EXTRA_ADDRESS, address));
+                .setAction(EarphoneService.ACTION_CONNECT).putExtra(EarphoneService.EXTRA_ADDRESS, address)
+                .putExtra(EarphoneService.EXTRA_PREVIOUS,DeviceStore.activeAddress(context)));
     }
     void close() {
         closed = true;

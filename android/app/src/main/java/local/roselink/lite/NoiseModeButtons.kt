@@ -30,7 +30,9 @@ internal fun NoiseModeButtons(device: DeviceState, pending: Boolean = false, cho
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= (288 * scale).dp) 4 else 2
         Column(Modifier.fillMaxWidth()) {
-            listOf(1 to 0, 4 to 3, 3 to 2, 2 to 1).chunked(columns).forEach { row ->
+            listOf(1 to 0, 4 to 3, 3 to 2, 2 to 1)
+                .filter { DeviceCapabilities.validValue(device.modelId,"noise",it.first) }
+                .chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
                     row.forEach { (mode, kind) ->
                         val confirmed = device.connected && (device.values["noise"] == mode ||
@@ -50,7 +52,7 @@ internal fun NoiseModeButtons(device: DeviceState, pending: Boolean = false, cho
                             }
                         }
                         Column(Modifier.weight(1f).heightIn(min = 48.dp)
-                            .alpha(if (device.connected) 1f else .4f)
+                            .alpha(if (DeviceCapabilities.ready(device,"noise")) 1f else .4f)
                             .then(touch.input(device.connected && !pending))
                             .clickable(interaction, indication = null, enabled = device.connected && !pending,
                                 role = Role.RadioButton) { choose(mode) }

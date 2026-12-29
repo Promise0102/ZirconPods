@@ -15,9 +15,9 @@ import local.roselink.lite.SoundProfile.*
 internal class SoundEngine(
     private val context: Context,
     private val state: PhoneEqState,
+    private val prefs: android.content.SharedPreferences,
     private val update: () -> Unit
 ) : AutoCloseable {
-    private val prefs = context.getSharedPreferences("sound_center", Context.MODE_PRIVATE)
     private var custom = profile(1, null)
     private var capture: ViperCapture? = null
     private var projection: MediaProjection? = null

@@ -24,6 +24,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
     static final String ACTION_DISCONNECT = "local.roselink.lite.DISCONNECT";
     static final String EXTRA_ADDRESS = "address", EXTRA_MODE = "mode";
     static final String EXTRA_AUTOMATIC = "automatic";
+    static final String EXTRA_PREVIOUS = "previous_profile", EXTRA_CONNECTION = "connection";
     private static final int NOTIFICATION_ID = 77;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<BluetoothController.Listener> listeners = new ArrayList<>();
@@ -40,7 +41,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
     private LiveConnectionNotification liveConnection;
     private android.content.SharedPreferences appearance;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener appearanceListener = (prefs, key) -> {
-        if ("product_color".equals(key)) scheduleNotification();
+        if (key != null && (key.endsWith(".color") || key.endsWith(".alias"))) scheduleNotification();
     };
     private boolean foreground, launchingConnection, destroying, notificationScheduled;
     private final Runnable updateNotification = () -> {
@@ -73,9 +74,10 @@ public final class EarphoneService extends Service implements BluetoothControlle
         getSystemService(NotificationManager.class).cancel(79); // Remove the old separate EQ card on upgrade.
         liveConnection = new LiveConnectionNotification(this, this::onLog);
         controller = new BluetoothController(this, this);
-        appearance = getSharedPreferences("appearance", MODE_PRIVATE);
+        appearance = getSharedPreferences(DeviceStore.PREFS, MODE_PRIVATE);
         appearance.registerOnSharedPreferenceChangeListener(appearanceListener);
         phoneEq = new PhoneEqEngine(this, this::onPhoneEqChanged);
+        controller.selected(DeviceStore.active(this));
     }
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -86,6 +88,12 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        if (SoundEngine.START.equals(action) || PhoneEqEngine.ENABLE.equals(action)
+                || SoundEngine.NEXT.equals(action) || SoundEngine.END.equals(action)) {
+            if (!DeviceStore.activeAddress(this).equals(intent.getStringExtra(PhoneEqEngine.EXTRA_PROFILE))) {
+                finishIfDisconnected(); return START_NOT_STICKY;
+            }
+        }
         if (SoundEngine.START.equals(action)) {
             try {
                 int route = intent.getIntExtra(SoundEngine.ROUTE, SoundProfile.OFF);
@@ -115,6 +123,29 @@ public final class EarphoneService extends Service implements BluetoothControlle
         } else if (ACTION_CONNECT.equals(action)) {
             String address = intent.getStringExtra(EXTRA_ADDRESS);
             boolean automatic = intent.getBooleanExtra(EXTRA_AUTOMATIC, false);
+            DeviceStore.Entry target = DeviceStore.get(this,address);
+            // A migrated address was saved by an app with only a Zircon profile.
+            // Prefer a known peer name before the first automatic socket is opened.
+            if (target != null && target.migrated && AutoConnection.permitted(this)
+                    && !state.connected && !state.connecting) {
+                try {
+                    android.bluetooth.BluetoothManager manager = getSystemService(android.bluetooth.BluetoothManager.class);
+                    if (manager != null && manager.getAdapter() != null) {
+                        String peer = manager.getAdapter().getRemoteDevice(target.address).getName();
+                        if (DeviceStore.observed(this,address,peer,"")) {
+                            target = DeviceStore.get(this,address);
+                            if (address.equals(DeviceStore.activeAddress(this))) controller.selected(target);
+                        }
+                    }
+                } catch (RuntimeException ignored) { /* Permission revoked or adapter unavailable. */ }
+            }
+            String previous = intent.getStringExtra(EXTRA_PREVIOUS);
+            if (target == null || target.audioOnly || !DeviceCapabilities.canConnect(target.modelId)
+                    || previous != null && !previous.equals(DeviceStore.activeAddress(this))
+                    || automatic && (!AutoConnection.eligible(this,address) || phoneEq.isEnabled()
+                        && !target.address.equals(DeviceStore.activeAddress(this)))) {
+                finishIfDisconnected(); return START_NOT_STICKY;
+            }
             // Duplicate ACL/A2DP events must never replace an established or in-flight session.
             if (!SessionCore.acceptConnection(automatic, state.connected || state.connecting,
                     AutoConnectPolicy.matches(state.address, address)))
@@ -122,6 +153,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
             launchingConnection = true;
             AutoConnection.busy = true;
             try {
+                selectProfile(target.address);
                 // Must enter the foreground before opening the potentially slow Bluetooth socket.
                 state.connecting = true;
                 state.status = "正在连接…";
@@ -133,11 +165,11 @@ public final class EarphoneService extends Service implements BluetoothControlle
                     return START_NOT_STICKY;
                 }
                 if (!automatic) AutoConnection.resumeManually(this);
-                onLog(automatic ? "自动连接上次成功连接的耳机" : "手动连接耳机");
-                DeviceState pendingConnection = new DeviceState();
+                onLog(automatic ? "自动连接已保存的耳机" : "手动连接耳机");
+                DeviceState pendingConnection = state.copy();
                 pendingConnection.connecting = true;
                 liveConnection.begin(pendingConnection);
-                controller.connect(address);
+                controller.connect(target);
             } catch (RuntimeException error) {
                 onLog("无法启动后台连接：" + error.getClass().getSimpleName());
                 controller.disconnect();
@@ -148,10 +180,11 @@ public final class EarphoneService extends Service implements BluetoothControlle
                 finishIfDisconnected();
             }
         } else if (ACTION_MODE.equals(action)) {
-            command("noise", intent.getIntExtra(EXTRA_MODE, NoiseModeSelection.UNKNOWN));
+            commandFor(intent.getLongExtra(EXTRA_CONNECTION,-1),"noise",intent.getIntExtra(EXTRA_MODE,NoiseModeSelection.UNKNOWN));
             finishIfDisconnected();
         } else if (ACTION_DISCONNECT.equals(action)) {
-            disconnect();
+            if (state.connectionId == intent.getLongExtra(EXTRA_CONNECTION,-1)) disconnect();
+            finishIfDisconnected();
         } else if (LiveConnectionNotification.ACTION_DISMISS.equals(action)) {
             liveConnection.cancel();
             finishIfDisconnected();
@@ -199,6 +232,50 @@ public final class EarphoneService extends Service implements BluetoothControlle
         if (!enabled) finishIfDisconnected();
     }
     void scan() { controller.scan(); }
+    private void applyProfile(String before, String oldModel) {
+        DeviceStore.Entry entry = DeviceStore.active(this);
+        boolean changed = !before.equals(DeviceStore.activeAddress(this));
+        boolean protocolChanged = !oldModel.equals(entry == null ? ModelCatalog.UNKNOWN : entry.controlModel());
+        if (changed || protocolChanged) {
+            main.removeCallbacks(expireRequest);
+            liveConnection.cancel();
+            controller.disconnect();
+            modes.report(false, null);
+            logs.clear();
+            if (changed) phoneEq.switchDevice();
+        }
+        controller.selected(entry);
+        scheduleNotification();
+        EarphoneModeTile.requestUpdate(this);
+    }
+    void selectProfile(String address) {
+        DeviceStore.Entry entry = DeviceStore.get(this,address);
+        if (entry == null) return;
+        String before = DeviceStore.activeAddress(this);
+        if (before.equals(entry.address)) return;
+        String old = state.modelId;
+        DeviceStore.select(this,entry.address);
+        applyProfile(before,old);
+    }
+    void saveProfile(BluetoothController.DeviceRecord record) {
+        if (record == null || record.bleOnly) return;
+        String before = DeviceStore.activeAddress(this), old = state.modelId;
+        DeviceStore.save(this,record.address,record.name,record.manufacturerMatch ? record.modelId : "",record.audioOnly);
+        applyProfile(before,old);
+    }
+    void editProfile(String address,String alias,String override,boolean auto,int color) {
+        String before = DeviceStore.activeAddress(this), old = state.modelId;
+        DeviceStore.edit(this,address,alias,override,auto,color);
+        if (before.equals(address)) applyProfile(before,old);
+        else onState(state.copy());
+    }
+    void forgetProfile(String address) {
+        if (DeviceStore.get(this,address) == null) return;
+        String before = DeviceStore.activeAddress(this), old = state.modelId;
+        DeviceStore.forget(this,address);
+        applyProfile(before,old);
+        AudioProfiles.forget(this,address);
+    }
     void refresh() { controller.refresh(); }
     void disconnect() {
         AutoConnection.pause(this);
@@ -206,15 +283,15 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     void tileClick(Runnable needsPairing) {
         if (destroying || state.connecting) return;
+        if (!DeviceCapabilities.supports(state.modelId,"noise")) { needsPairing.run(); return; }
         if (!state.connected) {
             String remembered = AutoConnection.address(this);
             if (!AutoConnection.available(this, remembered)) { needsPairing.run(); return; }
             startForegroundService(new Intent(this, EarphoneService.class).setAction(ACTION_CONNECT)
-                    .putExtra(EXTRA_ADDRESS, remembered));
+                    .putExtra(EXTRA_ADDRESS, remembered).putExtra(EXTRA_PREVIOUS,remembered));
             return;
         }
-        int next = NoiseModeCycle.next(state.connected, state.values.get("noise"),
-                modes.requested() != NoiseModeSelection.UNKNOWN);
+        int next = DeviceCapabilities.nextMode(state, modes.requested() != NoiseModeSelection.UNKNOWN);
         if (next == NoiseModeSelection.UNKNOWN) {
             if (modes.requested() == NoiseModeSelection.UNKNOWN) controller.refresh();
             return;
@@ -223,8 +300,12 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     void queryCustomEq() { if (!destroying) controller.queryCustomEq(); }
     void applyCustomEq(int[] gains) { if (!destroying) controller.applyCustomEq(gains); }
+    void commandFor(long connection, String key, int value) {
+        if (connection == state.connectionId) command(key,value);
+    }
     void command(String key, int value) {
-        if (destroying || !state.connected) return;
+        if (destroying || !DeviceCapabilities.allows(state,key,value)
+                || !AutoConnectPolicy.matches(state.address,DeviceStore.activeAddress(this))) return;
         if ("noise".equals(key)) {
             if (!modes.request(true, value)) return;
             main.removeCallbacks(expireRequest);
@@ -237,19 +318,21 @@ public final class EarphoneService extends Service implements BluetoothControlle
         if (destroying) return;
         boolean wasConnected = state.connected;
         boolean wasConnecting = state.connecting;
-        boolean tileChanged = state.connected != next.connected || state.connecting != next.connecting
+        boolean tileChanged = !state.address.equals(next.address) || state.connected != next.connected || state.connecting != next.connecting
                 || !java.util.Objects.equals(state.values.get("noise"), next.values.get("noise"));
+        boolean firstReply = !state.synced && next.synced;
         state = next.copy();
         AutoConnection.busy = launchingConnection || state.connected || state.connecting;
-        if (state.connected && !wasConnected) {
-            AutoConnection.remember(this, state.address);
-            AutoConnection.result(this, true);
+        if (state.connected && (firstReply || !wasConnected && "zircon".equals(state.modelId))) {
+            DeviceStore.connected(this,state.address);
+            AutoConnection.result(this, state.address, true);
         } else if ((wasConnected || wasConnecting) && !state.connected && !state.connecting && !launchingConnection)
-            AutoConnection.result(this, false);
+            AutoConnection.result(this, state.address, false);
         modes.report(state.connected, state.values.get("noise"));
         if (modes.requested() == NoiseModeSelection.UNKNOWN) main.removeCallbacks(expireRequest);
         for (BluetoothController.Listener listener : new ArrayList<>(listeners)) listener.onState(state.copy());
-        if (tileChanged) EarphoneModeTile.requestUpdate(this);
+        if (tileChanged && (wasConnected || wasConnecting || state.connected || state.connecting))
+            EarphoneModeTile.requestUpdate(this);
         if (foreground) {
             if (state.connected || state.connecting || launchingConnection) scheduleNotification();
             else finishIfDisconnected();
@@ -257,6 +340,13 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     @Override public void onDevices(List<BluetoothController.DeviceRecord> records) {
         devices = new ArrayList<>(records);
+        String before = DeviceStore.activeAddress(this), old = state.modelId;
+        boolean updated = false;
+        for (BluetoothController.DeviceRecord r : records) {
+            if (r.bleOnly || (r.address.equals(before) && (state.connected || state.connecting))) continue;
+            updated |= DeviceStore.observed(this,r.address,r.name,r.manufacturerMatch ? r.modelId : "");
+        }
+        if (updated && !state.connected && !state.connecting) applyProfile(before,old);
         for (BluetoothController.Listener listener : new ArrayList<>(listeners)) listener.onDevices(new ArrayList<>(devices));
     }
     @Override public void onLog(String line) {

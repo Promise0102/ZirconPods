@@ -52,14 +52,15 @@ public final class EarphoneModeTile extends TileService implements BluetoothCont
         if (!listening || getQsTile() == null) return;
         Tile tile = getQsTile();
         Integer mode = state.values.get("noise");
-        String subtitle = state.connected ? NoiseModeSelection.label(mode == null ? -1 : mode)
+        boolean supported = !state.address.isEmpty() && DeviceCapabilities.supports(state.modelId,"noise");
+        String subtitle = !supported ? "管理设备" : state.connected ? NoiseModeSelection.label(mode == null ? -1 : mode)
                 : state.connecting ? "连接中" : "点击连接";
         tile.setIcon(Icon.createWithResource(this, R.drawable.ic_mode_tile));
         tile.setLabel("耳机模式");
         if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(subtitle);
-        tile.setContentDescription("ZirconPods 耳机模式，" + subtitle + "；点击循环：降噪、风噪、通透、普通");
+        tile.setContentDescription("RosePods · " + state.name + " · " + subtitle);
         tile.setState(state.connecting ? Tile.STATE_UNAVAILABLE
-                : state.connected && mode != null && (mode == 1 || mode == 3 || mode == 4 || mode == 6)
+                : supported && state.connected && mode != null && (mode == 1 || mode == 3 || mode == 4 || mode == 6)
                 ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.updateTile();
     }

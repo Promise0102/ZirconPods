@@ -47,7 +47,8 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
     private lateinit var phoneClient: PhoneEqClient
     private var phone by mutableStateOf(PhoneEqState())
     private var quickPresets by mutableStateOf<List<EqLibraryPreset>>(emptyList())
-    private val presetStore by lazy { CustomEqPresets(this) }
+    private lateinit var presetStore: CustomEqPresets
+    private var profileAddress = ""
     private var levelOnly = false
     private var soundOnly by mutableStateOf(false)
 
@@ -56,11 +57,22 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         super.onCreate(savedInstanceState)
         // Direct Activity notification actions let SystemUI end the interaction. No hidden shade APIs.
         if (intent.action == ACTION_DONE) { finish(); return }
+        profileAddress = DeviceStore.activeAddress(this)
+        val active = DeviceStore.active(this)
+        device = DeviceState().apply {
+            address = profileAddress
+            name = active?.displayName() ?: "RosePods"
+            modelId = active?.controlModel() ?: ModelCatalog.UNKNOWN
+        }
+        presetStore = CustomEqPresets(this)
         levelOnly = intent.action == ACTION_LEVEL
         soundOnly = intent.action == ACTION_SOUND
         setFinishOnTouchOutside(true)
         client = BluetoothClient(this, this)
-        phoneClient = PhoneEqClient(this) { next -> if (!isFinishing) phone = next.copy() }
+        phoneClient = PhoneEqClient(this) { next ->
+            if (next.profileAddress != profileAddress) finish()
+            else if (!isFinishing) phone = next.copy()
+        }
         setContent {
             ZirconTheme(this) {
                 LaunchedEffect(pendingMode) {
@@ -88,6 +100,12 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                             if (soundOnly) SoundOptions() else if (levelOnly) LevelOptions() else Controls()
                             if (!soundOnly && feedback.isNotEmpty()) Text(feedback, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }, actions = {
+                            if (!levelOnly) GlassButton("切换设备", Modifier.fillMaxWidth(), onClick = {
+                                startActivity(Intent(this@NotificationPanelActivity, MainActivity::class.java)
+                                    .setAction("local.roselink.lite.OPEN_PAIRING")
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                                finish()
+                            })
                             AdaptiveActions(Modifier.fillMaxWidth()) { actionModifier ->
                                 if (!levelOnly) GlassButton(text = if (soundOnly) "详细调音" else "更多", modifier = actionModifier, onClick = {
                                     startActivity(Intent(this@NotificationPanelActivity, MainActivity::class.java)
@@ -112,26 +130,30 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
     }
     override fun onResume() {
         super.onResume()
+        if (isFinishing || !::presetStore.isInitialized || profileAddress != DeviceStore.activeAddress(this)) { finish(); return }
         quickPresets = eqLibraryPresets(presetStore.load(), EqStyleCatalog.entries(this))
     }
     @Composable private fun Controls() {
-        Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
+        if (DeviceCapabilities.canConnect(device.modelId)) Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (DeviceCapabilities.headset(device.modelId)) Battery("耳机",device.caseBattery,Modifier.weight(1f))
+                else {
                 Battery("左耳", device.leftBattery, Modifier.weight(1f))
                 Battery("右耳", device.rightBattery, Modifier.weight(1f))
-                Battery("充电盒", device.caseBattery, Modifier.weight(1f))
+                if (DeviceCapabilities.hasCase(device.modelId)) Battery("充电盒", device.caseBattery, Modifier.weight(1f))
+                }
             }
         }
-        Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
-            NoiseModeButtons(device, pendingMode != null, ::choose)
-            Row(Modifier.fillMaxWidth().clickable(enabled = EarphoneCardContent.canSetAncLevel(device)) {
+        if (DeviceCapabilities.supports(device.modelId,"noise")) Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
+            NoiseModeButtons(device, pendingMode != null || !DeviceCapabilities.ready(device,"noise"), ::choose)
+            if (DeviceCapabilities.supports(device.modelId,"deep_anc")) Row(Modifier.fillMaxWidth().clickable(enabled = EarphoneCardContent.canSetAncLevel(device)) {
                 startActivity(Intent(this@NotificationPanelActivity, NotificationPanelActivity::class.java).setAction(ACTION_LEVEL))
             }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("降噪等级", Modifier.weight(1f), fontSize = 14.sp)
                 Text(EarphoneCardContent.ancLevel(device), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
             }
         }
-        Text(if (device.connected) "当前：${NoiseModeSelection.label(device.values["noise"] ?: -1)}" else "请先打开应用连接耳机",
+        Text(if (device.connected && DeviceCapabilities.supports(device.modelId,"noise")) "当前：${NoiseModeSelection.label(device.values["noise"] ?: -1)}" else device.status,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
         GlassButton(if (phone.soundRoute != SoundProfile.OFF) "蝰蛇音效 · " + SoundProfile.title(phone.soundPreset)
             else "音效中心", Modifier.fillMaxWidth(), selected = phone.soundRoute != SoundProfile.OFF) { soundOnly = true }
@@ -189,7 +211,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                 if (expanded) choices.forEachIndexed { index, preset ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(enabled = phone.loaded && android.os.Build.VERSION.SDK_INT >= 28) {
-                            phoneClient.enable(preset.gains.toIntArray(), phone.global); expanded = false
+                            phoneClient.enable(preset.gains.toIntArray(), phone.global, profileAddress); expanded = false
                         }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(labels[index], Modifier.weight(1f))
                         if (index == matching) Text("✓", color = MiuixTheme.colorScheme.primary)
@@ -201,7 +223,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                 selectedIndex = if (matching >= 0) matching else choices.size,
                 enabled = phone.loaded && android.os.Build.VERSION.SDK_INT >= 28,
                 alwaysRight = true, insideMargin = DpSize(16.dp, 16.dp), onSelectedIndexChange = { index ->
-                    if (index in choices.indices) phoneClient.enable(choices[index].gains.toIntArray(), phone.global)
+                    if (index in choices.indices) phoneClient.enable(choices[index].gains.toIntArray(), phone.global, profileAddress)
                 })
             }
             }
@@ -221,7 +243,7 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
         }
     }
     @Composable private fun LevelOptions() {
-        Text("锆势已确认支持标准降噪与极限降噪", color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
+        Text("标准降噪与极限降噪", color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
         Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp, color = MiuixTheme.colorScheme.surface) {
             for ((mode, label) in listOf(1 to "标准", 6 to "极限")) {
                 Row(Modifier.fillMaxWidth().clickable(enabled = EarphoneCardContent.canSetAncLevel(device) && pendingMode == null) {
@@ -238,12 +260,15 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
     private fun choose(mode: Int) {
         if (!device.connected || pendingMode != null) return
         if (device.values["noise"] == mode) { if (levelOnly) finish(); return }
-        if (mode == 6) client.command("deep_anc", 1) else client.command("noise", mode)
+        if (!DeviceCapabilities.allows(device, if(mode==6) "deep_anc" else "noise", if (mode==6) 1 else mode)) return
+        if (mode == 6) client.command("deep_anc", 1, device) else client.command("noise", mode, device)
         pendingMode = mode
         feedback = "等待耳机确认…"
     }
     override fun onState(next: DeviceState) = runOnUiThread {
         if (!isFinishing) {
+            if (DeviceStore.activeAddress(this) != profileAddress ||
+                device.connectionId != 0L && device.connectionId != next.connectionId) { finish(); return@runOnUiThread }
             device = next.copy()
             if (!next.connected && !next.connecting) { pendingMode = null; feedback = "耳机未连接" }
             else if (pendingMode != null && next.values["noise"] == pendingMode) {

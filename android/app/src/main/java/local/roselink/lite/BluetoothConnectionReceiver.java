@@ -18,13 +18,17 @@ public final class BluetoothConnectionReceiver extends BroadcastReceiver {
         try {
             @SuppressWarnings("deprecation")
             BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-            if (device == null || !AutoConnectPolicy.matches(AutoConnection.address(context), device.getAddress())) return;
+            if (device == null || DeviceStore.get(context, device.getAddress()) == null) return;
+            String target = device.getAddress();
             if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
                 AutoConnection.physicalDisconnect(context, device.getAddress());
             } else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
                     || intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED) {
-                AutoConnection.physicalConnect(context);
-                AutoConnection.start(context, device.getAddress(), "耳机已连上手机");
+                AutoConnection.physicalConnect(context, target);
+                // Only a confirmed A2DP connection may change the selected profile.
+                if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)
+                        || AutoConnectPolicy.matches(AutoConnection.address(context), target))
+                    AutoConnection.start(context, target, "耳机已连上手机");
             }
         } catch (RuntimeException ignored) {
             // Revoked Bluetooth permissions must not crash a system broadcast receiver.

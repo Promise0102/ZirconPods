@@ -1,10 +1,18 @@
-# ZirconPods
+# RosePods
 
-![Version](https://img.shields.io/badge/version-0.16.0-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
+![Version](https://img.shields.io/badge/version-0.17.0-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
 
-为弱水时砂锆势（ROSE Zircon）耳机提供简洁的 Android 本地蓝牙控制，用于缓解官方应用连接异常带来的控制困难。最新正式版为 **0.16.0 免 Root 音效中心**。应用支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
+RosePods 原名 ZirconPods，是面向弱水时砂耳机的第三方 Android 本地控制工具。项目最初用于缓解官方应用连接异常带来的控制困难。支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
 
-[下载 0.16.0 正式版 APK](https://github.com/Promise0102/ZirconPods/releases/download/v0.16.0/ZirconPods-android-v0.16.0.apk) · [更新说明与 EQ 文件](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) · [更新日志](CHANGELOG.md) · [Android 项目与构建](android/README.md)
+[设备兼容性](android/设备兼容性.md) · [型号识别规则](android/型号识别.md) · [音效中心](android/音效中心.md) · [更新日志](CHANGELOG.md) · [构建说明](android/README.md)
+
+## 0.17.0 多设备管理与自动识别
+
+打开左上角「我的设备」，可以添加、切换、重命名、校正型号、设置配色和移除本地设备。首页提供快捷切换，通知面板可直接进入设备管理。同型号耳机按蓝牙地址分别保存。切换会断开原控制连接，释放上一副耳机的播放捕获和手机音效，载入新设备的 EQ、收藏和调音设置。媒体输出仍由 Android 管理。
+
+本版整理了 4 个协议族下的 46 份设备配置，包含同型号的芯片变体和部分非耳机设备。蓝牙名称与 50 个 BLE 厂商前缀参与识别。29 份配置接入了 V2 硬件控制，其中锆势沿用已有实现，其他 28 份属于实验适配，尚未逐款实测。未接入协议的设备可使用手机端音效。各型号只提供已映射的选项，详见 [按型号列出的功能表](android/设备兼容性.md)。
+
+**升级时不要先卸载。** 直接安装同签名的 RosePods 0.17.0 可保留原锆势记录。旧版预设和收藏归原有设备所有。若旧版没有已记住的耳机，则由首次添加的设备继承。移除设备会清除它的本地音效数据，保留系统蓝牙配对。
 
 ## 0.16.0 免 Root 音效中心
 
@@ -54,6 +62,8 @@
 
 ## 功能
 
+以下耳机端功能以锆势为例，其他型号按能力和状态回读显示。
+
 - Miuix 主题与黑、银、紫三种产品展示配色。
 - 左右耳、充电盒电量；降噪、风噪、通透、普通四种噪声模式。
 - HiFi/流行/摇滚音效，游戏模式、双设备连接与音频编码设置。
@@ -62,16 +72,16 @@
 - 单独的触控设置页：左右耳单击、双击、三击、长按。
 - 实验室：入耳检测、提示音等级、极限降噪、降噪触控循环。
 - 通知栏四模式按钮、系统快捷设置“耳机模式”循环磁贴。
-- 记住上次成功连接的耳机，打开应用或蓝牙连接恢复时尝试自动建立控制连接。
+- 每副耳机独立设置自动重连。打开应用优先连接当前设备，空闲时可跟随已保存耳机的媒体连接。
 - Android 16 实时更新连接提示兼容测试，设置中可查看实际系统支持情况。
 
 ## 安装与使用
 
-1. 从 [v0.16.0 正式版](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 下载签名 APK。可从同签名的 0.15.0 或 0.16.0 两个测试版直接覆盖安装。卸载会清除本地数据。历史版本见 [全部发布](https://github.com/Promise0102/ZirconPods/releases)。
+1. 安装 `RosePods-android-v0.17.0.apk`。此前的 [ZirconPods 0.16.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 作为升级来源保留。
 2. 手机系统蓝牙先配对耳机；打开应用，允许附近设备和通知权限。
-3. 点击左上角设备面板，扫描并手动连接成功一次；此后可使用自动连接。
+3. 打开左上角设备管理，点「添加设备 → 扫描设备」。核对名称和地址末尾，添加后选择「连接」或「切换并连接」。
 4. 在设置中选择“添加耳机模式磁贴”，或下拉控制中心、点击铅笔后添加“耳机模式”。
-5. 磁贴按“降噪 → 风噪 → 通透 → 普通”循环。手动断开会暂停自动连接。
+5. 磁贴循环当前耳机支持的噪声模式。没有降噪能力时，磁贴打开设备管理。手动断开会暂停自动连接。
 6. 体验手机EQ：进入“自定义 EQ”选择风格文件库或导入GraphicEQ，点击“应用曲线并启用手机 EQ”，再重新打开播放器播放。文件包仅用于额外导入或分享，9种风格已经内置。
 7. 在EQ页点击星标收藏曲线；通知“切换声音模式”面板将收藏置顶，可开启“仅显示收藏”。外观在设置中切换。
 
@@ -89,12 +99,14 @@ cd android
 
 Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
 
-0.16.0 通过 **30 项 Rust 单元测试和 704 项 Java/JNI 检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
+0.17.0 通过 **35 项 Rust 测试、4588 项 Java/JNI 检查和 192 项设备存储与迁移检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
 
 ## 协议与文档
 
-控制通道为经典蓝牙 RFCOMM，服务 UUID 为 `0cf12d31-fac3-4553-bd80-d6832e7b3931`。帧封装、校验与命令映射见 [`protocol.rs`](android/rust/src/protocol.rs)，Android 适配入口见 [`ZirconProtocol.java`](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java)。
+已接入的 V2 控制通道为经典蓝牙 RFCOMM，服务 UUID 为 `0cf12d31-fac3-4553-bd80-d6832e7b3931`。帧封装、校验与命令映射见 [`protocol.rs`](android/rust/src/protocol.rs)，Android 适配入口见 [`ZirconProtocol.java`](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java)。
 
+- [多设备功能与型号差异](android/设备兼容性.md)
+- [型号识别](android/型号识别.md)
 - [逆向方法与静态证据](android/逆向与验证说明.md)
 - [实验室协议](android/实验室协议说明.md)
 - [通知栏控制](android/通知栏控制说明.md)

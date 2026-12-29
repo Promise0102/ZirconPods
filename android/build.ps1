@@ -51,7 +51,7 @@ if($LASTEXITCODE -ne 0){throw 'APK alignment verification failed'}
 $dist=Join-Path $projectRoot 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $version = (Get-Content -LiteralPath (Join-Path $stageRoot 'app\build\outputs\apk\release\output-metadata.json') -Raw | ConvertFrom-Json).elements[0].versionName
-$output=Join-Path $dist "ZirconPods-android-v$version.apk"
+$output=Join-Path $dist "RosePods-android-v$version.apk"
 Copy-Item -LiteralPath $apk -Destination $output -Force
 $hash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
 if((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash){throw 'Copied APK hash mismatch'}

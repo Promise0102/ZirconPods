@@ -46,7 +46,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
     importFile: () -> Unit, imported: GraphicEqFile.Curve?, importHint: String, consumeImport: () -> Unit) {
     val accent = MiuixTheme.colorScheme.primary
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    var presets by remember { mutableStateOf(store.load()) }
+    var presets by remember(store) { mutableStateOf(store.load()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("我的音效") }
     var gains by rememberSaveable { mutableStateOf(phone.gains.clone()) }
@@ -78,7 +78,8 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         orderedEqPresets(eqLibraryPresets(presets, styleEntries), favorites, onlyFavorites = true)
     }
 
-    Text("十段均衡器 · 手机端处理", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 14.sp, color = muted)
+    Text(if (store.profileAddress.isEmpty()) "十段均衡器 · 本机配置" else "十段均衡器 · 预设和收藏随设备切换",
+        Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 14.sp, color = muted)
     Card(Modifier.fillMaxWidth(), cornerRadius = 20.dp, color = MiuixTheme.colorScheme.surface) {
         if (favoritePresets.isEmpty()) {
             Text("收藏的 EQ", Modifier.padding(start = 20.dp, top = 18.dp), fontSize = 17.sp)
@@ -101,7 +102,7 @@ internal fun CustomEqScreen(store: CustomEqPresets, phone: PhoneEqState, enableP
         }
     }
     Card(Modifier.fillMaxWidth(), cornerRadius = 20.dp, color = MiuixTheme.colorScheme.surface) {
-        AdaptiveDropdown(title = "风格文件库", summary = "9种风格参考，非锆势测量校正",
+        AdaptiveDropdown(title = "风格文件库", summary = "9 种通用风格，可单独调节和收藏",
             items = styles.mapIndexed { index, curve -> (if (styleEntries[index].key in favorites) "★ " else "") + curve.name } + "请选择风格",
             selectedIndex = if (selectedStyle in styles.indices) selectedStyle else styles.size,
             onSelectedIndexChange = { index ->

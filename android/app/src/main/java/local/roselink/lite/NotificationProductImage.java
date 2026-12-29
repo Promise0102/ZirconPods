@@ -12,11 +12,23 @@ import android.graphics.RectF;
 final class NotificationProductImage {
     private static final Bitmap[] cache = new Bitmap[3];
     static int color(Context context) {
-        return Math.max(0, Math.min(2, context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                .getInt("product_color", 0)));
+        DeviceStore.Entry selected = DeviceStore.active(context);
+        return selected == null ? 0 : selected.color;
     }
     static synchronized Bitmap icon(Context context) {
-        int color = color(context);
+        DeviceStore.Entry entry = DeviceStore.active(context);
+        if (entry == null || !"zircon".equals(entry.modelId)) {
+            Bitmap thumbnail = Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+            android.graphics.drawable.Drawable generic = context.getDrawable(R.drawable.ic_notification);
+            if (generic != null) {
+                generic = generic.mutate();
+                generic.setTint(context.getColor(R.color.notification_text));
+                generic.setBounds(8,8,88,88);
+                generic.draw(new Canvas(thumbnail));
+            }
+            return thumbnail;
+        }
+        int color = entry.color;
         if (cache[color] != null) return cache[color];
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 8; options.inScaled = false;

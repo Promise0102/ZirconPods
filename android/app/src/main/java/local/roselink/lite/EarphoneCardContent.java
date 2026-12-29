@@ -13,6 +13,11 @@ final class EarphoneCardContent {
         return deviceTitle(state.name);
     }
     static String batteryLine(DeviceState state) {
+        if (!DeviceCapabilities.canConnect(state.modelId)) return "手机音效 · 未建立耳机控制连接";
+        if (state.connected && DeviceCapabilities.headset(state.modelId))
+            return "耳机电量：" + battery(true,state.caseBattery);
+        if (state.connected && !DeviceCapabilities.hasCase(state.modelId))
+            return "左：" + battery(true,state.leftBattery) + "  右：" + battery(true,state.rightBattery);
         return line(state.connected, state.caseBattery, state.leftBattery, state.rightBattery, false);
     }
     static String ancLevel(DeviceState state) {
@@ -21,6 +26,6 @@ final class EarphoneCardContent {
     }
     static boolean canSetAncLevel(DeviceState state) {
         Integer noise = state.values.get("noise");
-        return canSetLevel(state.connected, noise == null ? NoiseModeSelection.UNKNOWN : noise);
+        return DeviceCapabilities.ready(state,"deep_anc") && canSetLevel(state.connected, noise == null ? NoiseModeSelection.UNKNOWN : noise);
     }
 }

@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.widget.RemoteViews;
+import android.view.View;
 
 /** Compact product/battery card and expanded four-mode controls use different RemoteViews. */
 final class NoiseNotification {
@@ -45,8 +46,10 @@ final class NoiseNotification {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
-    private PendingIntent soundCommand(int code, String action) {
-        return PendingIntent.getService(context, code, new Intent(context, EarphoneService.class).setAction(action),
+    private PendingIntent soundCommand(int code, String action, String address) {
+        return PendingIntent.getService(context, 31 * code + address.hashCode(),
+                new Intent(context, EarphoneService.class).setAction(action)
+                    .putExtra(PhoneEqEngine.EXTRA_PROFILE,address),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     Notification build(DeviceState state, NoiseModeSelection modes, PhoneEqState audio) {
@@ -62,9 +65,12 @@ final class NoiseNotification {
         boolean processing = audio.soundRoute != SoundProfile.OFF;
         String profile = SoundProfile.title(audio.soundPreset);
         PendingIntent disconnect = PendingIntent.getService(context, 20,
-                new Intent(context, EarphoneService.class).setAction(EarphoneService.ACTION_DISCONNECT),
+                new Intent(context, EarphoneService.class).setAction(EarphoneService.ACTION_DISCONNECT)
+                    .setData(android.net.Uri.parse("rosepods:disconnect/" + state.connectionId))
+                    .putExtra(EarphoneService.EXTRA_CONNECTION,state.connectionId),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String title = EarphoneCardContent.title(state);
+        if (!state.connected && !state.connecting && state.address.isEmpty()) title = "RosePods · 手机音效";
         int text = context.getColor(R.color.notification_text);
         RemoteViews compact = new RemoteViews(context.getPackageName(), R.layout.notification_compact);
         compact.setTextViewText(R.id.notification_title, title);
@@ -77,6 +83,17 @@ final class NoiseNotification {
 
         RemoteViews expanded = new RemoteViews(context.getPackageName(), R.layout.notification_expanded);
         expanded.setTextViewText(R.id.notification_title, title);
+        boolean head = DeviceCapabilities.headset(state.modelId);
+        boolean hasNoise = DeviceCapabilities.supports(state.modelId,"noise");
+        boolean hasCase = DeviceCapabilities.hasCase(state.modelId);
+        expanded.setViewVisibility(R.id.battery_panel, state.connected || state.connecting ? View.VISIBLE : View.GONE);
+        expanded.setViewVisibility(R.id.battery_column_0, head ? View.GONE : View.VISIBLE);
+        expanded.setViewVisibility(R.id.battery_column_1, head ? View.GONE : View.VISIBLE);
+        expanded.setViewVisibility(R.id.battery_column_2, head || hasCase ? View.VISIBLE : View.GONE);
+        expanded.setTextViewText(R.id.battery_title_2,head ? "耳机" : "充电盒");
+        expanded.setViewVisibility(R.id.noise_panel,hasNoise && state.connected ? View.VISIBLE : View.GONE);
+        expanded.setViewVisibility(R.id.notification_anc_level,DeviceCapabilities.supports(state.modelId,"deep_anc")
+                && state.connected ? View.VISIBLE : View.GONE);
         expanded.setTextViewText(R.id.battery_left, EarphoneCardContent.battery(state.connected, state.leftBattery));
         expanded.setTextViewText(R.id.battery_right, EarphoneCardContent.battery(state.connected, state.rightBattery));
         expanded.setTextViewText(R.id.battery_case, EarphoneCardContent.battery(state.connected, state.caseBattery));
@@ -86,11 +103,15 @@ final class NoiseNotification {
             expanded.setImageViewBitmap(ICONS[i], icons[i][selected ? 1 : 0]);
             expanded.setTextViewText(LABELS[i], label);
             expanded.setTextColor(LABELS[i], selected ? text : context.getColor(R.color.notification_muted));
-            expanded.setBoolean(BUTTONS[i], "setEnabled", state.connected);
-            expanded.setContentDescription(BUTTONS[i], label + (selected ? "，耳机已确认" : "，点击切换")
-                    + (state.connected ? "" : "，连接后可用"));
+            expanded.setViewVisibility(BUTTONS[i], DeviceCapabilities.validValue(state.modelId,"noise",MODES[i])
+                    ? View.VISIBLE : View.GONE);
+            expanded.setBoolean(BUTTONS[i], "setEnabled", DeviceCapabilities.allows(state,"noise",MODES[i]));
+            expanded.setContentDescription(BUTTONS[i], label + (selected ? "，耳机已确认" :
+                    DeviceCapabilities.ready(state,"noise") ? "，点击切换" : "，等待读取"));
             expanded.setOnClickPendingIntent(BUTTONS[i], PendingIntent.getService(context, MODES[i],
                     new Intent(context, EarphoneService.class).setAction(EarphoneService.ACTION_MODE)
+                            .setData(android.net.Uri.parse("rosepods:mode/" + state.connectionId))
+                            .putExtra(EarphoneService.EXTRA_CONNECTION,state.connectionId)
                             .putExtra(EarphoneService.EXTRA_MODE, MODES[i]),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
@@ -102,6 +123,7 @@ final class NoiseNotification {
         expanded.setOnClickPendingIntent(R.id.notification_sound, sound);
         expanded.setOnClickPendingIntent(R.id.notification_done, done);
         String status = state.connecting ? "正在连接耳机…" : "当前：" + NoiseModeSelection.label(modes.confirmed());
+        if (!hasNoise && state.connected) status = state.status;
         if (state.connected && modes.requested() != NoiseModeSelection.UNKNOWN)
             status += " · 正在切换" + NoiseModeSelection.label(modes.requested());
         if (!state.connected && !state.connecting) status = "控制通道未连接 · 点击切换声音模式打开面板";
@@ -109,8 +131,8 @@ final class NoiseNotification {
         compact.setBoolean(R.id.notification_disconnect, "setEnabled", state.connected || state.connecting);
         compact.setFloat(R.id.notification_disconnect, "setAlpha", state.connected || state.connecting ? 1f : .45f);
         if (processing) {
-            PendingIntent next = soundCommand(84, SoundEngine.NEXT);
-            PendingIntent stop = soundCommand(85, SoundEngine.END);
+            PendingIntent next = soundCommand(84, SoundEngine.NEXT, audio.profileAddress);
+            PendingIntent stop = soundCommand(85, SoundEngine.END, audio.profileAddress);
             String source = audio.soundRoute == SoundProfile.LOCAL ? "试听" :
                     audio.soundRoute == SoundProfile.CAPTURE ? "播放捕获" : "兼容";
             String summary = source + " · " + profile;
@@ -125,9 +147,9 @@ final class NoiseNotification {
             expanded.setOnClickPendingIntent(R.id.notification_more, sound);
             expanded.setTextViewText(R.id.notification_status, summary + (state.connected ? "   " + status : ""));
             if (!state.connected && !state.connecting) {
-                title = "ZirconPods · 音效中心";
+                title = "RosePods · 音效中心";
                 expanded.setTextViewText(R.id.notification_title, title);
-                compact.setTextViewText(R.id.notification_title, "ZirconPods · 音效中心");
+                compact.setTextViewText(R.id.notification_title, "RosePods · 音效中心");
                 compact.setTextViewText(R.id.notification_batteries, summary);
                 compact.setTextViewText(R.id.notification_switch, "切换预设");
                 compact.setOnClickPendingIntent(R.id.notification_switch, sound);

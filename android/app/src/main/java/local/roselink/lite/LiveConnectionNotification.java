@@ -83,7 +83,7 @@ final class LiveConnectionNotification {
     void begin(DeviceState initial) {
         cancel();
         if (!preferences.getBoolean(ENABLED, true)) return;
-        if (!apiAvailable()) { result("系统未提供实时更新接口，保留四模式通知"); return; }
+        if (!apiAvailable()) { result("系统未提供实时更新接口，保留耳机通知"); return; }
         if (!manager.areNotificationsEnabled()) { result("应用通知未授权，无法显示连接提示"); return; }
         if (!Boolean.TRUE.equals(promotionAllowed(manager))) { result("实时更新尚未获系统允许，请到设置开启后重新连接"); return; }
         NotificationChannel channel = manager.getNotificationChannel(CHANNEL);

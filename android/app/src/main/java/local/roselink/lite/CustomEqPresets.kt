@@ -8,19 +8,24 @@ internal data class EqPreset(val id: String, val name: String, val gains: List<I
 
 /** Phone-local user presets. Saving never sends a command to the earphones. */
 internal class CustomEqPresets(context: Context) {
-    private val prefs = context.getSharedPreferences("custom_eq_presets", Context.MODE_PRIVATE)
+    private val profile = AudioProfiles(context)
+    private val prefs = profile.presets
+    val profileAddress get() = profile.address
     fun load(): List<EqPreset> = PresetCore.decode(prefs.getString("presets", null))
         .map { EqPreset(it.id, it.name, it.gains.toList()) }
     fun favorites(): Set<String> = prefs.getStringSet(FAVORITES, emptySet()).orEmpty().toSet()
     fun favoriteOnly(): Boolean = prefs.getBoolean("favorites_only", false)
-    fun setFavoriteOnly(only: Boolean): Boolean = prefs.edit().putBoolean("favorites_only", only).commit()
+    fun setFavoriteOnly(only: Boolean): Boolean =
+        profile.isCurrent() && prefs.edit().putBoolean("favorites_only", only).commit()
     fun setFavorite(key: String, favorite: Boolean): Boolean {
+        if (!profile.isCurrent()) return false
         val keys = PresetCore.toggle(favorites().toTypedArray(), key, favorite)
         return prefs.edit().putStringSet(FAVORITES, keys.toSet()).commit()
     }
     fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(listener)
     fun unobserve(listener: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
     fun save(presets: List<EqPreset>, favoriteKeys: Set<String>? = null): Boolean {
+        if (!profile.isCurrent()) return false
         val rows = presets.map { PresetCore.Row(it.id, it.name, it.gains.toIntArray()) }
         val snapshot = try {
             PresetCore.encode(rows.toTypedArray(), (favoriteKeys ?: favorites()).toTypedArray())

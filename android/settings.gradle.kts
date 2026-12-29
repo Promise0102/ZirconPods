@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         google(); mavenCentral()
     }
 }
-rootProject.name = "ZirconPods"
+rootProject.name = "RosePods"
 include(":app")

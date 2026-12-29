@@ -191,9 +191,9 @@ private val night: Boolean @Composable get() = MiuixTheme.colorScheme.surface.lu
                 GlassSlider(name, draft[i], onValue = { level ->
                     editing = true
                     draft = draft.clone().apply { this[i] = level }
-                    if (route == CAPTURE || route == LOCAL) client.previewMix(draft)
+                    if (route == CAPTURE || route == LOCAL) client.previewMix(draft, phone.profileAddress)
                 }, enabled = phone.loaded && (route != COMPAT || i < 3), onCommitted = {
-                    client.selectSound(CUSTOM, draft)
+                    client.selectSound(CUSTOM, draft, phone.profileAddress)
                     editing = false
                 })
             }

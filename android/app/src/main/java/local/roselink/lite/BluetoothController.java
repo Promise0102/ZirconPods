@@ -4,6 +4,11 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanRecord;
+import android.bluetooth.le.ScanResult;
+import android.util.SparseArray;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -20,7 +25,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,9 +39,11 @@ public final class BluetoothController {
         public String name, address;
         public int rssi;
         public boolean bonded;
-        private boolean zircon;
+        public String modelId = ModelCatalog.UNKNOWN;
+        public boolean bleOnly, manufacturerMatch, audioOnly;
     }
-    static final UUID CONTROL_UUID = UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7b3931");
+    private BluetoothLeScanner ble;
+    private ScanCallback callback;
     private final Context context;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -45,6 +51,7 @@ public final class BluetoothController {
     private final BluetoothAdapter adapter;
     private final DeviceState state = new DeviceState();
     private final Map<String, DeviceRecord> devices = new LinkedHashMap<>();
+    private boolean loadingBonded;
     private volatile BluetoothSocket socket;
     private volatile OutputStream output;
     private volatile int generation;
@@ -69,10 +76,11 @@ public final class BluetoothController {
                 BluetoothDevice d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (d != null) addDevice(d, intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, (short) 0));
             } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
-                if (!state.connected && socket == null) { state.status = "扫描结束，点击设备连接"; emit(); }
-                log("扫描结束，共 " + devices.size() + " 台设备");
+                if (!state.connected && socket == null && callback == null) { state.status = "扫描结束，请选择设备"; emit(); }
+                if (callback == null) log("扫描结束，共 " + devices.size() + " 台设备");
             } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
                 if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_OFF) {
+                    ++scanGeneration; stopBle(); devices.clear(); publishDevices();
                     disconnectWithStatus("蓝牙已关闭");
                 }
             }
@@ -103,19 +111,95 @@ public final class BluetoothController {
         try {
             if (!adapter.isEnabled()) { status("请先开启蓝牙"); return; }
             if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            stopBle();
             final int scanSession = ++scanGeneration;
             devices.clear();
-            for (BluetoothDevice d : adapter.getBondedDevices()) addDevice(d, 0);
+            loadingBonded = true;
+            try { for (BluetoothDevice d : adapter.getBondedDevices()) addDevice(d, 0); }
+            finally { loadingBonded = false; }
             publishDevices();
-            if (adapter.startDiscovery()) {
-                if (!state.connected) status("正在扫描，已配对设备可直接连接");
-                log("开始扫描；锆势优先显示。可先在系统蓝牙设置完成音频配对。");
-            } else status("系统未开始扫描，请稍后重试或在系统蓝牙设置中配对");
+            boolean discovery = adapter.startDiscovery();
+            startBle(scanSession);
+            if (discovery || callback != null) {
+                if (!state.connected) status("正在扫描，已配对设备可直接添加");
+                log("扫描附近的耳机，已识别型号优先显示。");
+            } else { status("系统未开始扫描，请稍后重试或在系统蓝牙设置中配对"); return; }
             main.postDelayed(() -> {
+                if (closed || scanSession != scanGeneration) return;
+                stopBle();
                 try { if (!closed && scanSession == scanGeneration && adapter.isDiscovering()) adapter.cancelDiscovery(); }
                 catch (SecurityException e) { log("扫描权限已撤销"); }
+                if (!state.connected && !state.connecting) status("扫描结束，请选择设备");
+                else log("扫描结束，共 " + devices.size() + " 台设备");
             }, 14000);
         } catch (SecurityException e) { status("需要附近设备权限才能扫描"); }
+    }
+
+    private void startBle(int scanSession) {
+        try {
+            ble = adapter.getBluetoothLeScanner();
+            if (ble == null) return;
+            callback = new ScanCallback() {
+                @Override public void onScanResult(int type, ScanResult result) {
+                    if (!closed && callback == this && scanSession == scanGeneration) {
+                        try { advertisement(result); }
+                        catch (SecurityException revoked) { stopBle(); log("扫描权限已撤销"); }
+                    }
+                }
+                @Override public void onScanFailed(int error) {
+                    if (callback != this) return;
+                    stopBle();
+                    log("本次未获得低功耗广播，改用蓝牙名称识别");
+                }
+            };
+            ble.startScan(callback);
+        } catch (RuntimeException unavailable) { stopBle(); log("此设备只能按蓝牙名称识别"); }
+    }
+    private void stopBle() {
+        ScanCallback previous = callback;
+        callback = null;
+        try { if (ble != null && previous != null) ble.stopScan(previous); }
+        catch (RuntimeException ignored) { }
+        ble = null;
+    }
+    private void advertisement(ScanResult result) {
+        ScanRecord scan = result.getScanRecord();
+        if (scan == null) return;
+        SparseArray<byte[]> fields = scan.getManufacturerSpecificData();
+        if (fields == null) return;
+        String id = null, embedded = "";
+        for (int i=0;i<fields.size();i++) {
+            byte[] raw = Advertisement.section(fields.keyAt(i),fields.valueAt(i));
+            String candidate = ModelCatalog.identifyManufacturer(raw);
+            if (!ModelCatalog.known(candidate)) continue;
+            if (id != null && !id.equals(candidate)) return;
+            id = candidate;
+            embedded = Advertisement.classicAddress(raw,id);
+        }
+        if (id == null) return;
+        String from = result.getDevice().getAddress();
+        DeviceRecord classic = devices.get(embedded);
+        if (classic == null || !classic.bonded || classic.bleOnly) classic = devices.get(from);
+        if (classic != null && !classic.bleOnly) {
+            // Never upgrade a different model or a random Bluetooth peer to a writable profile.
+            if (!Advertisement.agreesName(classic.name,id)
+                    && !(classic.bonded && !ModelCatalog.known(ModelCatalog.identify(classic.name))
+                        && classic.address.equals(embedded))) return;
+            if (classic.manufacturerMatch && classic.modelId.equals(id)) return;
+            if (classic.manufacturerMatch && !Advertisement.agrees(classic.modelId,id)) return;
+            DeviceRecord merged = new DeviceRecord();
+            merged.address = classic.address; merged.name = classic.name; merged.bonded = classic.bonded; merged.audioOnly = classic.audioOnly;
+            merged.rssi = result.getRssi(); merged.manufacturerMatch = true; merged.modelId = id;
+            devices.put(merged.address,merged);
+            if (!from.equals(merged.address) && devices.get(from) != null && devices.get(from).bleOnly) devices.remove(from);
+        } else {
+            if (classic != null && classic.manufacturerMatch) return;
+            DeviceRecord r = new DeviceRecord();
+            r.bleOnly = true; r.manufacturerMatch = true; r.address = from; r.modelId = id;
+            r.name = ModelCatalog.label(id); r.rssi = result.getRssi();
+            devices.put(from,r);
+        }
+        publishDevices();
     }
 
     private void addDevice(BluetoothDevice d, int rssi) {
@@ -124,35 +208,63 @@ public final class BluetoothController {
             if (name == null || name.trim().isEmpty()) return;
             DeviceRecord record = new DeviceRecord();
             record.name = name; record.address = d.getAddress(); record.rssi = rssi;
-            record.zircon = SessionCore.isZircon(name);
+            record.modelId = ModelCatalog.identify(name);
             record.bonded = d.getBondState() == BluetoothDevice.BOND_BONDED;
-            devices.put(record.address, record); publishDevices();
+            record.audioOnly = d.getType() == BluetoothDevice.DEVICE_TYPE_LE;
+            record.bleOnly = record.audioOnly && !record.bonded;
+            DeviceRecord old = devices.get(record.address);
+            if (old != null && old.manufacturerMatch && Advertisement.agreesName(name,old.modelId)) {
+                record.manufacturerMatch = true; record.modelId = old.modelId;
+            }
+            devices.put(record.address, record);
+            if (!loadingBonded) publishDevices();
         } catch (SecurityException ignored) { }
     }
 
     private void publishDevices() {
         List<DeviceRecord> list = new ArrayList<>(devices.values());
-        list.sort(Comparator.comparing((DeviceRecord d) -> !d.zircon)
+        list.sort(Comparator.comparing((DeviceRecord d) -> !ModelCatalog.known(d.modelId))
                 .thenComparing(d -> !d.bonded).thenComparing(d -> d.name));
         listener.onDevices(list);
     }
 
-    public void connect(String address) {
+    void selected(DeviceStore.Entry entry) {
+        boolean changed = !state.address.equals(entry == null ? "" : entry.address) ||
+                !state.modelId.equals(entry == null ? ModelCatalog.UNKNOWN : entry.controlModel());
+        if (changed) {
+            state.clearReadings();
+            state.connectionId = 0;
+        }
+        state.name = entry == null ? "RosePods" : entry.displayName();
+        state.address = entry == null ? "" : entry.address;
+        state.modelId = entry == null ? ModelCatalog.UNKNOWN : entry.controlModel();
+        if (!state.connected && !state.connecting && (changed || state.status.isEmpty()))
+            state.status = entry == null ? "尚未添加设备" : DeviceCapabilities.canConnect(state.modelId) ? "未连接" : "仅手机音效";
+        emit();
+    }
+
+    public void connect(DeviceStore.Entry entry) {
         if (closed) return;
+        if (entry == null || !DeviceCapabilities.canConnect(entry.controlModel())) return;
         if (adapter == null) { disconnectWithStatus("这台设备不支持蓝牙"); return; }
+        ++scanGeneration; stopBle();
         disconnectWithStatus("正在连接…");
         final int session = generation;
-        state.address = address;
+        state.address = entry.address; state.name = entry.displayName(); state.modelId = entry.modelId;
+        state.connectionId = android.os.SystemClock.elapsedRealtimeNanos();
         try {
-            BluetoothDevice d = adapter.getRemoteDevice(address);
-            state.name = d.getName() == null ? "锆势" : d.getName();
+            BluetoothDevice d = adapter.getRemoteDevice(entry.address);
+            if (entry.audioOnly || d.getType() == BluetoothDevice.DEVICE_TYPE_LE ||
+                    !DeviceCapabilities.compatibleChoice(d.getName(),entry.modelId)) {
+                disconnectWithStatus("设备类型与所选协议不符，请重新扫描或校正型号"); return;
+            }
             if (adapter.isDiscovering()) adapter.cancelDiscovery();
-            final BluetoothSocket pending = d.createRfcommSocketToServiceRecord(CONTROL_UUID);
+            final BluetoothSocket pending = d.createRfcommSocketToServiceRecord(DeviceCapabilities.uuid(entry.modelId));
             final long timeoutMs = SessionCore.timeoutMillis(d.getBondState() == BluetoothDevice.BOND_BONDED);
             socket = pending; transition(SessionCore.OPEN, session); emit();
-            log("连接 " + state.name + "，使用锆势专用 SPP 服务");
+            log("连接 " + ModelCatalog.label(entry.modelId) + " · V2 / SPP");
             main.postDelayed(() -> {
-                if (closed || phase != SessionCore.CONNECTING) return;
+                if (closed || generation != session || phase != SessionCore.CONNECTING) return;
                 transition(SessionCore.TIMEOUT, session);
                 if (phase == SessionCore.IDLE) disconnectWithStatus("连接超时，请保持耳机开机并关闭原版控制页面");
             }, timeoutMs);
@@ -169,8 +281,8 @@ public final class BluetoothController {
                         state.status = "已连接，正在读取耳机状态…";
                         emit(); refresh();
                         main.postDelayed(() -> {
-                            if (session == generation && phase == SessionCore.CONNECTED) {
-                                state.status = "蓝牙已连接，尚未收到协议回复"; emit();
+                            if (session == generation && state.connected && !state.synced) {
+                                state.status = "控制通道已连接，尚未收到有效状态。请刷新或校正型号"; emit();
                                 log("没有收到状态回复；请导出日志用于核对固件版本。");
                             }
                         }, 6000);
@@ -183,7 +295,7 @@ public final class BluetoothController {
                         }
                     });
                 }
-            }, "zircon-rfcomm");
+            }, "rosepods-rfcomm");
             connection.setDaemon(true); connection.start();
         } catch (SecurityException e) { disconnectWithStatus("需要附近设备权限才能连接"); }
         catch (Exception e) { disconnectWithStatus("无法连接：" + readable(e)); }
@@ -206,7 +318,10 @@ public final class BluetoothController {
                     eqDiagnostics.packet(payload);
                     log("RX " + hex(payload));
                     long previousEqRevision = state.customEqRevision;
-                    if (ZirconProtocol.apply(payload, state)) state.status = "已连接 · 状态已同步";
+                    if (ZirconProtocol.apply(payload, state)) {
+                        state.status = "已连接 · 状态已同步";
+                        state.synced = true;
+                    }
                     if (state.customEqRevision != previousEqRevision && eqAwaitingReadback) {
                         if (customEq.bands(state.customEq)) {
                             send(CustomEqProtocol.select());
@@ -233,7 +348,7 @@ public final class BluetoothController {
     private boolean eqAwaitingReadback;
 
     public void queryCustomEq() {
-        if (closed || !customEq.beginRead(state.connected)) return;
+        if (closed || !"zircon".equals(state.modelId) || !customEq.beginRead(state.connected)) return;
         final long operation = ++eqOperation;
         final int session = generation;
         eqDiagnostics.begin("只读 EQ 查询");
@@ -258,7 +373,7 @@ public final class BluetoothController {
     }
 
     public void applyCustomEq(int[] gains) {
-        if (closed || !customEq.beginApply(state.connected, state.customEq, gains)) {
+        if (closed || !"zircon".equals(state.modelId) || !customEq.beginApply(state.connected, state.customEq, gains)) {
             log("自定义 EQ：请先连接并读取有效的十段数据，操作期间不可重复应用"); return;
         }
         final int session = generation;
@@ -297,7 +412,7 @@ public final class BluetoothController {
         if (closed || !state.connected || refreshing) return;
         refreshing = true;
         final int session = generation;
-        List<byte[]> payloads = ZirconProtocol.queryPayloads();
+        List<byte[]> payloads = DeviceCapabilities.queries(state.modelId);
         int delay = 0;
         for (byte[] p : payloads) {
             main.postDelayed(() -> { if (!closed && session == generation && state.connected) send(p); }, delay);
@@ -310,7 +425,7 @@ public final class BluetoothController {
         if (closed || !state.connected) { log("尚未连接耳机"); return; }
         if ("eq".equals(key) && customEq.busy()) { log("正在核对自定义 EQ，请完成后再切换预设"); return; }
         try {
-            byte[] payload = ZirconProtocol.payload(key, value);
+            byte[] payload = DeviceCapabilities.command(state,key,value);
             send(payload);
             log("设置已排队，等待耳机返回实际状态");
             final int session = generation;
@@ -362,6 +477,7 @@ public final class BluetoothController {
     public void close() {
         if (closed) return;
         disconnectWithStatus("已关闭"); closed = true;
+        stopBle();
         main.removeCallbacksAndMessages(null);
         try { if (adapter != null && adapter.isDiscovering()) adapter.cancelDiscovery(); }
         catch (SecurityException ignored) { }

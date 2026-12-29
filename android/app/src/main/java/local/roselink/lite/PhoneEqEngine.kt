@@ -12,7 +12,7 @@ import android.os.*
 /** Audio effects live inside EarphoneService and share its single foreground notification. */
 class PhoneEqEngine(private val context: Context, private val host: Host) {
     fun interface Host { fun onEqChanged() }
-    private val state = PhoneEqState()
+    private var state = PhoneEqState()
     private val listeners = mutableSetOf<(PhoneEqState) -> Unit>()
     private val sessions = linkedMapOf<Int, String>()
     private val effects = linkedMapOf<Int, PhoneEqEffect>()
@@ -21,8 +21,34 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audio: AudioManager
     private var stopping = false
-    private val preferences by lazy { context.getSharedPreferences("phone_eq", Context.MODE_PRIVATE) }
-    private val sound = SoundEngine(context, state) { if (!stopping) publish() }
+    private var profile = AudioProfiles(context)
+    private var sound = createSound()
+    private fun createSound() = SoundEngine(context, state, profile.sound) { if (!stopping) publish() }
+    private fun loadSettings() {
+        val preferences = profile.phone
+        state.profileAddress = profile.address
+        state.global = preferences.getBoolean("global", false)
+        state.gains = SessionCore.restoreGains(preferences.getString("gains", null))
+        state.loaded = true
+        sound.target(sessions)
+    }
+    /** Main thread. The active address is changed by DeviceStore before this call.
+     * Never carry permissions, pending projection work or live sound to new hardware. */
+    fun switchDevice() {
+        if (stopping || profile.isCurrent()) return
+        main.removeCallbacks(monitor)
+        sound.close()
+        releaseEffects()
+        limitedCompatibility = false
+        history.clear()
+        profile = AudioProfiles(context)
+        state = PhoneEqState()
+        sound = createSound()
+        loadSettings()
+        note("已切换音效配置，需手动开启音效")
+        publish()
+    }
+    internal fun owns(address: String) = !stopping && profile.address == address
     private fun compat() = state.soundRoute == SoundProfile.COMPAT
     private fun systemFx() = state.enabled || compat()
     fun isEnabled() = state.enabled || state.soundRoute != SoundProfile.OFF
@@ -58,9 +84,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
     }
     init {
         audio = context.getSystemService(AudioManager::class.java)
-        state.global = preferences.getBoolean("global", false)
-        state.gains = SessionCore.restoreGains(preferences.getString("gains", null))
-        state.loaded = true
+        loadSettings()
         val filter = IntentFilter(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }
@@ -68,12 +92,13 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
         audio.registerAudioDeviceCallback(deviceCallback, main)
     }
     fun enable(gains: IntArray?, global: Boolean) {
+        if (stopping || !profile.isCurrent()) return
         if (Build.VERSION.SDK_INT < 28) { fail("手机端 EQ 需要 Android 9 及以上"); return }
         try {
             require(CustomEqProtocol.valid(gains)) { "曲线必须是十段−6～+6dB增益" }
             sound.stop("")
             state.gains = gains!!.clone(); state.global = global; state.enabled = true
-            preferences.edit().putString("gains", gains.contentToString()).putBoolean("global", state.global).apply()
+            profile.phone.edit().putString("gains", gains.contentToString()).putBoolean("global", state.global).apply()
             note("启用：${if (state.global) "全局兼容" else "播放器会话"}；自动余量 ${PhoneEqCurve.headroom(gains)}dB")
             rebuild(); main.removeCallbacks(monitor); main.postDelayed(monitor, 2000)
         } catch (error: Exception) {
@@ -105,6 +130,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
         state.status = "手机端 EQ 已停用"; note("用户停用并释放音效"); publish()
     }
     fun startSound(intent: Intent) {
+        if (stopping || !profile.isCurrent() || intent.getStringExtra(EXTRA_PROFILE) != state.profileAddress) return
         main.removeCallbacks(monitor)
         state.enabled = false
         state.status = "手机端 EQ 已停用"
@@ -117,6 +143,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
         } else publish()
     }
     fun selectSound(preset: Int, levels: IntArray?) {
+        if (stopping || !profile.isCurrent()) return
         try {
             sound.select(preset, levels)
             if (compat() && preset == 0) { disable(); return }
@@ -179,6 +206,7 @@ class PhoneEqEngine(private val context: Context, private val host: Host) {
         context.unregisterReceiver(receiver); audio.unregisterAudioDeviceCallback(deviceCallback)
     }
     companion object {
+        const val EXTRA_PROFILE = "profile_address"
         const val ENABLE = "local.roselink.lite.PHONE_EQ_ENABLE"
         const val STOP = "local.roselink.lite.PHONE_EQ_STOP"
         const val OPEN = "local.roselink.lite.PHONE_EQ_OPEN"

@@ -1,6 +1,8 @@
 package local.roselink.lite;
 
 public final class PhoneEqState {
+    /** Stable profile identity only. Never display or export this address in audio diagnostics. */
+    public String profileAddress = "";
     public boolean loaded, enabled, global, externalOutput;
     public int effects, announcedSessions;
     public int[] gains = new int[10];
@@ -10,6 +12,7 @@ public final class PhoneEqState {
     public String status = "手机端 EQ 未启用", diagnostic = "尚未创建系统音效";
     public PhoneEqState copy() {
         PhoneEqState s = new PhoneEqState();
+        s.profileAddress = profileAddress;
         s.loaded = loaded; s.enabled = enabled; s.global = global; s.externalOutput = externalOutput;
         s.effects = effects; s.announcedSessions = announcedSessions; s.gains = gains.clone();
         s.soundRoute = soundRoute; s.soundPreset = soundPreset; s.soundSession = soundSession;
