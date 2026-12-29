@@ -65,7 +65,8 @@ final class BluetoothClient {
         String target = DeviceStore.activeAddress(context);
         ready(() -> { if (DeviceStore.activeAddress(context).equals(target)) service.disconnect(); });
     }
-    void autoConnect() { ready(() -> AutoConnection.start(context, AutoConnection.address(context), "打开应用")); }
+    void autoConnect() { ready(() -> service.connectOnOpen()); }
+    void connectSelected() { ready(() -> AutoConnection.start(context, AutoConnection.address(context), "手动开启自动连接")); }
     void tileClick(Runnable needsPairing) { ready(() -> service.tileClick(needsPairing)); }
     void connect(String address) {
         if (closed) return;

@@ -1,10 +1,16 @@
 # RosePods
 
-![Version](https://img.shields.io/badge/version-0.17.0-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
+![Version](https://img.shields.io/badge/version-0.17.1-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
 
 RosePods 原名 ZirconPods，是面向弱水时砂耳机的第三方 Android 本地控制工具。项目最初用于缓解官方应用连接异常带来的控制困难。支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
 
 [设备兼容性](android/设备兼容性.md) · [型号识别规则](android/型号识别.md) · [音效中心](android/音效中心.md) · [更新日志](CHANGELOG.md) · [构建说明](android/README.md)
+
+## 0.17.1 官方产品图
+
+按当前设备的型号和已保存配色切换主图、设备缩略图、通知栏与流体云大图标。图片随安装包离线提供，无需联网。已匹配 43 份配置，包含同款硬件变体。KY01、Magician、OpenFeel L 尚未找到可核实的产品图。详见 [产品图与配色清单](android/third_party/ProductPhotos/README.md)。
+
+自动跟随只对已保存、已配对并开启跟随或自动连接的已识别设备生效。应用空闲时接收系统蓝牙媒体连接事件。Android 13 及以上打开主页时也会尝试核对单一媒体输出地址。已有控制连接或音效正在运行时，请用「切换并连接」。流体云是否展示大图标由系统决定。
 
 ## 0.17.0 多设备管理与自动识别
 
@@ -64,7 +70,7 @@ RosePods 原名 ZirconPods，是面向弱水时砂耳机的第三方 Android 本
 
 以下耳机端功能以锆势为例，其他型号按能力和状态回读显示。
 
-- Miuix 主题与黑、银、紫三种产品展示配色。
+- Miuix 主题和按设备独立保存的官方配色。
 - 左右耳、充电盒电量；降噪、风噪、通透、普通四种噪声模式。
 - HiFi/流行/摇滚音效，游戏模式、双设备连接与音频编码设置。
 - 手机端十段自定义EQ、本地预设管理、9种风格文件和GraphicEQ文本导入（公开测试）。
@@ -77,7 +83,7 @@ RosePods 原名 ZirconPods，是面向弱水时砂耳机的第三方 Android 本
 
 ## 安装与使用
 
-1. 安装 `RosePods-android-v0.17.0.apk`。此前的 [ZirconPods 0.16.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 作为升级来源保留。
+1. 安装 `RosePods-android-v0.17.1.apk`。可从同签名的 0.17.0 或 [ZirconPods 0.16.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 直接升级。
 2. 手机系统蓝牙先配对耳机；打开应用，允许附近设备和通知权限。
 3. 打开左上角设备管理，点「添加设备 → 扫描设备」。核对名称和地址末尾，添加后选择「连接」或「切换并连接」。
 4. 在设置中选择“添加耳机模式磁贴”，或下拉控制中心、点击铅笔后添加“耳机模式”。
@@ -99,7 +105,7 @@ cd android
 
 Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
 
-0.17.0 通过 **35 项 Rust 测试、4588 项 Java/JNI 检查和 192 项设备存储与迁移检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
+0.17.1 通过 **35 项 Rust 测试、5883 项 Java/JNI 检查和 205 项设备存储与迁移检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
 
 ## 协议与文档
 
@@ -120,7 +126,7 @@ Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐
 
 ColorOS 后台管理和 Android 前台服务启动限制可能影响自动唤醒。被用户强行停止的应用需重新打开；蓝牙音频配对、音频路由仍由系统管理。原生流体云/胶囊是否显示由实际 Android API、通知授权和系统策略决定。具体耳机固件兼容性尚待实机确认。
 
-应用无网络权限。仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片由用户截图经生成式背景提取得到，相关说明见 UI 文档。商标与产品外观归相应权利人。
+应用无网络权限。仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片来源及归属见 [素材记录](android/third_party/ProductPhotos/README.md)。
 
 ## 致谢与许可证
 

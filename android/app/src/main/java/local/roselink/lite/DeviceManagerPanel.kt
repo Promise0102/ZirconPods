@@ -3,9 +3,7 @@ package local.roselink.lite
 
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,11 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -226,25 +221,9 @@ internal fun DeviceManagerPanel(
 }
 
 @Composable private fun DeviceThumb(modelId: String, color: Int) {
-    val dark = MiuixTheme.colorScheme.surface.luminance() < .45f
-    val shades = if (dark) listOf(Color(0xff464643), Color(0xff31312f))
-        else listOf(Color(0xfff6f5f1), Color(0xffe6e5e1))
-    Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(shades)),
+    Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center) {
-        if (modelId == "zircon") {
-            val photo = when (color) {
-                1 -> R.drawable.zircon_silver
-                2 -> R.drawable.zircon_purple
-                else -> R.drawable.zircon_black
-            }
-            val resources = LocalContext.current.resources
-            val thumb = remember(photo, resources) {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 8; inScaled = false }
-                BitmapFactory.decodeResource(resources, photo, opts)?.asImageBitmap()
-            }
-            if (thumb != null) Image(thumb, null, Modifier.size(48.dp))
-            else DeviceArtwork(modelId, color, Modifier.size(48.dp))
-        } else DeviceArtwork(modelId, color, Modifier.size(48.dp))
+        DeviceArtwork(modelId, color, Modifier.size(48.dp))
     }
 }
 
@@ -303,7 +282,10 @@ internal fun DeviceManagerPanel(
 ) {
     DeviceCard {
         val name = item.name.orEmpty().ifBlank { ModelCatalog.label(model) }
-        Text(name, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            DeviceThumb(model,ProductCatalog.initialColor(model, name))
+            Text(name, Modifier.weight(1f).padding(start = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        }
         if (item.bleOnly) {
             Detail(ModelCatalog.label(model) + "  ·  " + suffix(item.address))
             Detail("广播识别 · 请先在系统蓝牙配对同款耳机")
@@ -340,10 +322,13 @@ internal fun DeviceManagerPanel(
 ) {
     var alias by rememberSaveable { mutableStateOf(entry.alias) }
     var manualId by rememberSaveable { mutableStateOf(entry.modelOverride) }
-    var color by rememberSaveable { mutableIntStateOf(entry.color.coerceIn(0, 2)) }
     var auto by rememberSaveable { mutableStateOf(entry.autoConnect) }
     val automatic = entry.detectedId
     val id = manualId.ifEmpty { automatic }
+    val labels = remember(id) { ProductCatalog.colors(id).toList() }
+    var color by rememberSaveable(id) { mutableIntStateOf(
+        ProductCatalog.correctedColor(entry.modelId,id,entry.color,entry.name)
+    ) }
     val conflicting = manualId.isNotBlank() && ((entry.manufacturerMatch && id != automatic) ||
         (!entry.migrated && ModelCatalog.known(automatic) && ModelCatalog.family(automatic) != ModelCatalog.family(id)))
     val canAuto = !entry.audioOnly && DeviceCapabilities.canConnect(id) && entry.confirmed && entry.modelId == id && !conflicting
@@ -424,30 +409,34 @@ internal fun DeviceManagerPanel(
                         Detail("只选择实际型号，选错可能导致控制异常。")
                     }
                 }
-                DeviceCard {
-                    Text(if (id == "zircon") "耳机配色" else "图标配色", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    val labels = listOf("黑色", "银色", "紫色")
+                if (labels.size > 1) DeviceCard {
+                    Text("设备配色", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        if (maxWidth >= (232 * LocalDensity.current.fontScale).dp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                labels.forEachIndexed { index, label ->
-                                    GlassButton(label, Modifier.weight(1f), selected = color == index) { color = index }
+                        val columns = if (maxWidth < (202 * LocalDensity.current.fontScale).dp) 1
+                            else if (labels.size > 3 || maxWidth < (276 * LocalDensity.current.fontScale).dp) 2
+                            else 3
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            labels.indices.chunked(columns).forEach { group ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    group.forEach { index ->
+                                        GlassButton(labels[index], Modifier.weight(1f), selected = color == index) { color = index }
+                                    }
                                 }
-                            }
-                        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            labels.forEachIndexed { index, label ->
-                                GlassButton(label, Modifier.fillMaxWidth(), selected = color == index) { color = index }
                             }
                         }
                     }
                 }
                 DeviceCard {
-                    SuperSwitch(title = "自动连接", checked = canAuto && auto, enabled = canAuto,
-                        summary = when {
-                            entry.audioOnly || !DeviceCapabilities.canConnect(id) -> "该设备暂未开放硬件控制"
-                            !canAuto -> "首次手动连接成功后可设置"
-                            else -> "空闲时，耳机连上手机也可触发重连"
-                        }, insideMargin = DpSize(0.dp, 6.dp), onCheckedChange = { auto = it })
+                    if (entry.audioOnly || !DeviceCapabilities.canConnect(id) || !entry.confirmed) {
+                        SuperSwitch(title = "跟随蓝牙连接", checked = auto && ModelCatalog.known(id),
+                            enabled = ModelCatalog.known(id) && !conflicting,
+                            summary = "空闲时根据已配对地址切换设备图片与配置，不启动音效。",
+                            insideMargin = DpSize(0.dp, 6.dp), onCheckedChange = { auto = it })
+                    } else {
+                        SuperSwitch(title = "自动连接", checked = canAuto && auto, enabled = canAuto,
+                            summary = if (canAuto) "空闲时切换设备图片并重连控制通道" else "首次手动连接成功后可设置",
+                            insideMargin = DpSize(0.dp, 6.dp), onCheckedChange = { auto = it })
+                    }
                 }
                 GlassButton("移除设备", Modifier.fillMaxWidth(), onClick = confirm)
             }, actions = {

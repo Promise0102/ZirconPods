@@ -26,6 +26,7 @@ if($LASTEXITCODE -ne 0){throw 'JNI regression test compilation failed'}
 foreach($test in $tests) {
     $testArgs=@('-Xcheck:jni',"-Djava.library.path=$native\debug",'-cp',$testRoot,"local.roselink.lite.$($test.BaseName)")
     if ($test.BaseName -eq 'GraphicEqFileTest') { $testArgs+=Join-Path $PSScriptRoot 'app\src\main\assets\eq_styles' }
+    if ($test.BaseName -eq 'ProductCatalogTest') { $testArgs+=Join-Path $PSScriptRoot 'app\src\main\assets' }
     & (Join-Path $JavaHome 'bin\java.exe') @testArgs
     if($LASTEXITCODE -ne 0){throw "Failed $($test.BaseName)"}
 }

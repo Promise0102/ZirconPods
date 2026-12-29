@@ -6,6 +6,9 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Binder;
 import android.os.Handler;
@@ -18,6 +21,9 @@ import java.util.List;
 
 /** The foreground service owns the RFCOMM socket, including when no activity is visible. */
 public final class EarphoneService extends Service implements BluetoothController.Listener {
+    // Android delivers the manifest receiver and service lifecycle on the main thread.
+    // An idle, already-bound UI must reload both its picture and EQ owner together.
+    private static EarphoneService running;
     static final String CHANNEL = "earphone_controls";
     static final String ACTION_CONNECT = "local.roselink.lite.CONNECT";
     static final String ACTION_MODE = "local.roselink.lite.MODE";
@@ -41,7 +47,9 @@ public final class EarphoneService extends Service implements BluetoothControlle
     private LiveConnectionNotification liveConnection;
     private android.content.SharedPreferences appearance;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener appearanceListener = (prefs, key) -> {
-        if (key != null && (key.endsWith(".color") || key.endsWith(".alias"))) scheduleNotification();
+        if (key != null && (key.endsWith(".color") || key.endsWith(".alias") || key.endsWith(".model")
+                || key.endsWith(".manufacturer") || key.endsWith(".name") || "active".equals(key)))
+            scheduleNotification();
     };
     private boolean foreground, launchingConnection, destroying, notificationScheduled;
     private final Runnable updateNotification = () -> {
@@ -70,14 +78,50 @@ public final class EarphoneService extends Service implements BluetoothControlle
         channel.setSound(null, null);
         channel.enableVibration(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
-        notification = new NoiseNotification(this);
+        notification = new NoiseNotification(this, this::scheduleNotification);
         getSystemService(NotificationManager.class).cancel(79); // Remove the old separate EQ card on upgrade.
-        liveConnection = new LiveConnectionNotification(this, this::onLog);
+        liveConnection = new LiveConnectionNotification(this, this::onLog, this::scheduleNotification);
         controller = new BluetoothController(this, this);
         appearance = getSharedPreferences(DeviceStore.PREFS, MODE_PRIVATE);
         appearance.registerOnSharedPreferenceChangeListener(appearanceListener);
         phoneEq = new PhoneEqEngine(this, this::onPhoneEqChanged);
         controller.selected(DeviceStore.active(this));
+        running = this;
+    }
+    static void mediaConnected(android.content.Context context, String address) {
+        DeviceStore.Entry e = DeviceStore.get(context,address);
+        if (e == null || !e.autoConnect || AutoConnection.busy) return;
+        EarphoneService service = running;
+        if (service != null && (service.destroying || service.state.connected ||
+                service.state.connecting || service.launchingConnection || service.phoneEq.isEnabled())) return;
+        if (!ProductCatalog.canFollow(e.modelId, e.address, DeviceStore.activeAddress(context))) return;
+        try {
+            android.bluetooth.BluetoothManager manager = context.getSystemService(android.bluetooth.BluetoothManager.class);
+            if (manager == null || manager.getAdapter() == null || manager.getAdapter()
+                    .getRemoteDevice(e.address).getBondState() != android.bluetooth.BluetoothDevice.BOND_BONDED) return;
+            if (service == null) DeviceStore.select(context,e.address);
+            else service.selectProfile(e.address);
+        } catch (RuntimeException unavailable) { /* Keep current selection if permission was revoked. */ }
+    }
+    void connectOnOpen() {
+        // Catch media connections made while ColorOS suspended the broadcast receiver.
+        // Never choose by a nickname or switch if Android reports more than one output.
+        if (Build.VERSION.SDK_INT >= 33 && !AutoConnection.busy && !phoneEq.isEnabled()
+                && AutoConnection.permitted(this)) {
+            try {
+                AudioAttributes music = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+                List<AudioDeviceInfo> devices = getSystemService(AudioManager.class).getAudioDevicesForAttributes(music);
+                if (devices.size() == 1) {
+                    AudioDeviceInfo output = devices.get(0);
+                    if (output.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                            output.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            output.getType() == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+                        mediaConnected(this, output.getAddress());
+                }
+            } catch (RuntimeException unavailable) { /* Some systems don't report route addresses. */ }
+        }
+        AutoConnection.start(this,AutoConnection.address(this),"打开应用");
     }
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -358,7 +402,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     private Notification buildNotification() { return notification.build(state, modes, phoneEq.snapshot()); }
     private void scheduleNotification() {
-        if (foreground && !notificationScheduled) {
+        if (!destroying && foreground && !notificationScheduled) {
             notificationScheduled = true;
             main.postDelayed(updateNotification, 100);
         }
@@ -380,6 +424,7 @@ public final class EarphoneService extends Service implements BluetoothControlle
     }
     @Override public void onDestroy() {
         destroying = true;
+        if (running == this) running = null;
         if (appearance != null) appearance.unregisterOnSharedPreferenceChangeListener(appearanceListener);
         AutoConnection.busy = false;
         main.removeCallbacksAndMessages(null);

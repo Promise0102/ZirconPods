@@ -1,57 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package local.roselink.lite;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.LruCache;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
-/** Bounded thumbnails rendered from existing app assets instead of full-size Binder bitmaps. */
+/** Notification and Live Update share one bounded cache. Resolve entries on the main thread. */
 final class NotificationProductImage {
-    private static final Bitmap[] cache = new Bitmap[3];
-    static int color(Context context) {
-        DeviceStore.Entry selected = DeviceStore.active(context);
-        return selected == null ? 0 : selected.color;
+    private static final int SIDE = 128;
+    private static final Bitmap BRAND = thumbnail(null);
+    private static final LruCache<String, Bitmap> icons = new LruCache<>(18);
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Executor decoder = Executors.newSingleThreadExecutor(r -> new Thread(r, "RosePods-art"));
+    private static final Map<String, Runnable> loading = new HashMap<>();
+    final Bitmap bitmap;
+    final String signature;
+    final String description;
+
+    private NotificationProductImage(Bitmap image, String model, int color, String path) {
+        boolean ready = image != null && image != BRAND;
+        bitmap = ready ? image : BRAND;
+        signature = model + "|" + color + "|" + path + "|" + ready;
+        description = ready ? ProductImages.description(model, color) : "RosePods";
     }
-    static synchronized Bitmap icon(Context context) {
-        DeviceStore.Entry entry = DeviceStore.active(context);
-        if (entry == null || !"zircon".equals(entry.modelId)) {
-            Bitmap thumbnail = Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
-            android.graphics.drawable.Drawable generic = context.getDrawable(R.drawable.ic_notification);
-            if (generic != null) {
-                generic = generic.mutate();
-                generic.setTint(context.getColor(R.color.notification_text));
-                generic.setBounds(8,8,88,88);
-                generic.draw(new Canvas(thumbnail));
-            }
-            return thumbnail;
+
+    /** The active profile also identifies audio-only devices, for which the
+     * hardware model field is intentionally "unknown". No old bitmap is reused
+     * while switching; the completed read asks the service to render current state. */
+    static NotificationProductImage current(Context context, Runnable refresh) {
+        DeviceStore.Entry active = DeviceStore.active(context);
+        String model = active == null ? ModelCatalog.UNKNOWN : active.modelId;
+        int color = active == null ? 0 : active.color;
+        String path = ProductCatalog.asset(model, color);
+        Bitmap image = path.isEmpty() ? BRAND : icons.get(path);
+        if (image == null && refresh != null && loading.put(path, refresh) == null) {
+            Context app = context.getApplicationContext();
+            decoder.execute(() -> {
+                Bitmap photo = ProductImages.load(app, path, true);
+                Bitmap result = photo == null ? BRAND : thumbnail(photo);
+                main.post(() -> {
+                    icons.put(path, result);
+                    Runnable done = loading.remove(path);
+                    if (done != null && result != BRAND) done.run();
+                });
+            });
         }
-        int color = entry.color;
-        if (cache[color] != null) return cache[color];
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = 8; options.inScaled = false;
-        Bitmap original = BitmapFactory.decodeResource(context.getResources(), color == 1 ? R.drawable.zircon_silver
-                : color == 2 ? R.drawable.zircon_purple : R.drawable.zircon_black, options);
-        Bitmap result = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
-        if (original == null) return cache[color] = result;
-        int width = original.getWidth(), height = original.getHeight();
-        int[] pixels = new int[width * height];
-        original.getPixels(pixels, 0, width, 0, 0, width, height);
-        int left = width, top = height, right = 0, bottom = 0;
-        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) if ((pixels[y * width + x] >>> 24) > 128) {
-            left = Math.min(left, x); top = Math.min(top, y);
-            right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
+        return new NotificationProductImage(image, model, color, path);
+    }
+
+    private static Bitmap thumbnail(Bitmap photo) {
+        Bitmap icon = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(icon);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setColor(photo == null ? 0xffeeeeeC : 0xffffffff);
+        canvas.drawRoundRect(new RectF(0,0,SIDE,SIDE), 19, 19, paint);
+        if (photo == null) {
+            paint.setColor(0xff363634);
+            paint.setTextSize(51);
+            paint.setFakeBoldText(true);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("RP", SIDE/2f, (SIDE-paint.ascent()-paint.descent())/2f, paint);
+        } else {
+            float scale = (SIDE-12f) / Math.max(photo.getWidth(),photo.getHeight());
+            float dx = (SIDE-photo.getWidth()*scale)/2f;
+            float dy = (SIDE-photo.getHeight()*scale)/2f;
+            canvas.drawBitmap(photo, null, new RectF(dx,dy,SIDE-dx,SIDE-dy), paint);
         }
-        if (right > left && bottom > top) {
-            float scale = Math.min(120f / (right - left), 120f / (bottom - top));
-            float w = (right - left) * scale, h = (bottom - top) * scale;
-            new Canvas(result).drawBitmap(original, new Rect(left, top, right, bottom),
-                    new RectF((128 - w) / 2, (128 - h) / 2, (128 + w) / 2, (128 + h) / 2),
-                    new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
-        }
-        original.recycle();
-        return cache[color] = result;
+        return icon;
     }
 }

@@ -18,11 +18,13 @@ final class NoiseNotification {
     private static final int[] ICONS = {R.id.icon_anc, R.id.icon_wind, R.id.icon_transparency, R.id.icon_normal};
     private static final int[] LABELS = {R.id.label_anc, R.id.label_wind, R.id.label_transparency, R.id.label_normal};
     private final Context context;
+    private final Runnable refresh;
     private final Bitmap[][] icons = new Bitmap[4][2];
     private boolean night;
 
-    NoiseNotification(Context context) {
+    NoiseNotification(Context context, Runnable refresh) {
         this.context = context;
+        this.refresh = refresh;
         updateIcons();
     }
     private void updateIcons() {
@@ -75,13 +77,17 @@ final class NoiseNotification {
         RemoteViews compact = new RemoteViews(context.getPackageName(), R.layout.notification_compact);
         compact.setTextViewText(R.id.notification_title, title);
         compact.setTextViewText(R.id.notification_batteries, EarphoneCardContent.batteryLine(state));
-        compact.setImageViewBitmap(R.id.notification_product, NotificationProductImage.icon(context));
+        NotificationProductImage art = NotificationProductImage.current(context, refresh);
+        compact.setImageViewBitmap(R.id.notification_product, art.bitmap);
+        compact.setContentDescription(R.id.notification_product, art.description);
         compact.setOnClickPendingIntent(R.id.notification_header, open);
         compact.setOnClickPendingIntent(R.id.notification_switch, controls);
         compact.setOnClickPendingIntent(R.id.notification_disconnect, disconnect);
         compact.setContentDescription(R.id.notification_switch, "打开噪声控制和蝰蛇音效");
 
         RemoteViews expanded = new RemoteViews(context.getPackageName(), R.layout.notification_expanded);
+        expanded.setImageViewBitmap(R.id.notification_product, art.bitmap);
+        expanded.setContentDescription(R.id.notification_product, art.description);
         expanded.setTextViewText(R.id.notification_title, title);
         boolean head = DeviceCapabilities.headset(state.modelId);
         boolean hasNoise = DeviceCapabilities.supports(state.modelId,"noise");
@@ -147,9 +153,9 @@ final class NoiseNotification {
             expanded.setOnClickPendingIntent(R.id.notification_more, sound);
             expanded.setTextViewText(R.id.notification_status, summary + (state.connected ? "   " + status : ""));
             if (!state.connected && !state.connecting) {
-                title = "RosePods · 音效中心";
+                if (state.address.isEmpty()) title = "RosePods · 音效中心";
                 expanded.setTextViewText(R.id.notification_title, title);
-                compact.setTextViewText(R.id.notification_title, "RosePods · 音效中心");
+                compact.setTextViewText(R.id.notification_title, title);
                 compact.setTextViewText(R.id.notification_batteries, summary);
                 compact.setTextViewText(R.id.notification_switch, "切换预设");
                 compact.setOnClickPendingIntent(R.id.notification_switch, sound);

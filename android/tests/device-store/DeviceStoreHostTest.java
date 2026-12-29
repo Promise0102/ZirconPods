@@ -135,6 +135,30 @@ public final class DeviceStoreHostTest {
         test(DeviceStore.get(c,C).controlModel().equals("earfree_i5"));
         DeviceStore.edit(c,C,"blocked","zircon",true,1);
         test(DeviceStore.get(c,C).modelOverride.isEmpty());
+        Context photos = new Context();
+        DeviceStore.save(photos,A,"ROSE Ceramics MK2","");
+        DeviceStore.edit(photos,A,"日常","",true,2);
+        test(DeviceStore.observed(photos,A,"ROSE Ceramics MK2","ceramics_mk2_8912f"));
+        test(DeviceStore.active(photos).color == 2);
+        test(ProductCatalog.asset(DeviceStore.active(photos).modelId,2).contains("8912f_2"));
+        DeviceStore.save(photos,B,"ROSE EarFeel i7","");
+        DeviceStore.edit(photos,B,"日常","",true,1);
+        DeviceStore.select(photos,B);
+        test(DeviceStore.active(photos).color == 1);
+        test(ProductCatalog.asset(DeviceStore.active(photos).modelId,1).equals("products/earfeel_i7_1.webp"));
+        DeviceStore.select(photos,A);
+        test(DeviceStore.active(photos).modelId.equals("ceramics_mk2_8912f"));
+        DeviceStore.save(photos,C,"ROSE CERAMICS-X-GREEN","");
+        DeviceStore.select(photos,C);
+        test(DeviceStore.active(photos).color == 3);
+        DeviceStore.edit(photos,C,"日常","",true,3);
+        test(DeviceStore.get(photos,C).color == 3);
+        DeviceStore.edit(photos,C,"日常","",false,0);
+        test(DeviceStore.active(photos).color == 0);
+        test(!DeviceStore.active(photos).autoConnect);
+        test(DeviceStore.observed(photos,C,"EarFeel i7",""));
+        test(DeviceStore.active(photos).modelId.equals("earfeel_i7"));
+        test(DeviceStore.active(photos).color == 0);
         System.out.println("DeviceStore + audio migration: " + count + " host checks passed");
     }
 }

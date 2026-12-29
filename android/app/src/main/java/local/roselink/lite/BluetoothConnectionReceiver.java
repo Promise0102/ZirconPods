@@ -25,6 +25,8 @@ public final class BluetoothConnectionReceiver extends BroadcastReceiver {
             } else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
                     || intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED) {
                 AutoConnection.physicalConnect(context, target);
+                if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action))
+                    EarphoneService.mediaConnected(context,target);
                 // Only a confirmed A2DP connection may change the selected profile.
                 if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)
                         || AutoConnectPolicy.matches(AutoConnection.address(context), target))

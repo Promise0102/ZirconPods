@@ -59,7 +59,7 @@ public final class DeviceStore {
             detectedId = manufacturerMatch ? advertised : ModelCatalog.identify(name);
             modelId = modelOverride.isEmpty() ? detectedId
                     : ModelCatalog.known(modelOverride) ? modelOverride : ModelCatalog.UNKNOWN;
-            color = clamp(p.getInt(a+".color",0));
+            color = ProductCatalog.normalize(modelId, p.getInt(a+".color",ProductCatalog.initialColor(modelId,name)));
             autoConnect = p.getBoolean(a+".auto",true);
             lastConnected = p.getLong(a+".last",0);
             migrated = p.getBoolean(a+".migrated",false);
@@ -124,7 +124,8 @@ public final class DeviceStore {
         if (activeAddress(c).isEmpty()) out.putString(ACTIVE,a);
         if (legacyAddress(c).isEmpty()) {
             out.putString(LEGACY,a);
-            out.putInt(a+".color",clamp(c.getSharedPreferences("appearance",0).getInt("product_color",0)));
+            if (ModelCatalog.ZIRCON.equals(ModelCatalog.identify(title)))
+                out.putInt(a+".color",clamp(c.getSharedPreferences("appearance",0).getInt("product_color",0)));
         }
         out.apply();
     }
@@ -144,8 +145,11 @@ public final class DeviceStore {
         if (strong) out.putString(a+".manufacturer",id);
         boolean reset = strong || !DeviceCapabilities.compatibleChoice(title,e.modelOverride);
         if (reset) out.remove(a+".model");
-        if ((reset || e.modelOverride.isEmpty()) && !id.equals(e.modelId))
+        if ((reset || e.modelOverride.isEmpty()) && !id.equals(e.modelId)) {
+            if (prefs(c).contains(a+".color"))
+                out.putInt(a+".color", ProductCatalog.correctedColor(e.modelId,id,e.color,title));
             out.remove(a+".confirmed").remove(a+".last").remove(a+".attempt");
+        }
         out.apply();
         return true;
     }
@@ -155,10 +159,11 @@ public final class DeviceStore {
         if (!override.isEmpty() && ((e.manufacturerMatch && !e.detectedId.equals(override))
                 || (!e.migrated && !DeviceCapabilities.compatibleChoice(e.name,override)))) return;
         String a = e.address;
+        String id = override.isEmpty() ? e.detectedId : override;
         SharedPreferences.Editor out = prefs(c).edit().putString(a+".alias", clean(alias,24))
-            .putString(a+".model", override).putBoolean(a+".auto",auto).putInt(a+".color",clamp(color));
+            .putString(a+".model", override).putBoolean(a+".auto",auto)
+            .putInt(a+".color",ProductCatalog.normalize(id,color));
         if (!override.equals(e.modelOverride)) {
-            String id = override.isEmpty() ? e.detectedId : override;
             if (!id.equals(e.modelId)) out.remove(a+".last").remove(a+".confirmed");
             out.remove(a+".attempt").remove(a+".result");
         }

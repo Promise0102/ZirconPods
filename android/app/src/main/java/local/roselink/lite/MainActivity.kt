@@ -10,7 +10,6 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -19,7 +18,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -37,8 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -300,7 +295,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
             Group {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DeviceArtwork("unknown", 0, Modifier.fillMaxWidth().height(158.dp))
+                    Text("RosePods", fontSize = 29.sp, fontWeight = FontWeight.SemiBold)
                     Text("添加你的耳机", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                     Text("扫描已配对和附近的设备，自动识别型号。每副耳机单独保存调音和收藏。", color = muted, fontSize = 14.sp,
                         lineHeight = 21.sp, textAlign = TextAlign.Center)
@@ -322,10 +317,9 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                 }
             }
         }
-        if (model == ModelCatalog.ZIRCON)
-            AndroidView(factory = { ProductImageView(it) }, update = { it.setColor(productColor) },
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp))
-        else DeviceArtwork(item.modelId,productColor,Modifier.fillMaxWidth().height(188.dp))
+        val shades = remember(item.modelId) { ProductCatalog.colors(item.modelId).toList() }
+        if (shades.isNotEmpty()) DeviceArtwork(item.modelId,productColor,
+            Modifier.fillMaxWidth().height(if (LocalAdaptiveViewport.current.height < 490.dp) 172.dp else 238.dp))
         Group {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,10 +354,13 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                     GlassButton("设备管理",m) { pairing = true }
                 }
             }
-            AdaptiveDropdown(title = if (model == ModelCatalog.ZIRCON) "耳机配色" else "图标配色", items = listOf("黑色", "银色", "紫色"), selectedIndex = productColor,
+            if (shades.size > 1) AdaptiveDropdown(title = "设备配色", items = shades, selectedIndex = productColor,
                 onSelectedIndexChange = {
-                    client.edit(item.address,item.alias,item.modelOverride,item.autoConnect,it)
+                    if (it in shades.indices) client.edit(item.address,item.alias,item.modelOverride,item.autoConnect,it)
                 }, alwaysRight = true, insideMargin = DpSize(20.dp, 20.dp))
+            else if (shades.isEmpty() && ModelCatalog.known(item.modelId))
+                Text("此型号暂无可核实的官方产品图", Modifier.padding(start = 18.dp, bottom = 16.dp),
+                    color = muted, fontSize = 12.sp)
         }
     }
 
@@ -462,11 +459,13 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     }
 
     @Composable private fun Laboratory() {
-        if (DeviceCapabilities.headset(model)) DeviceArtwork(model, productColor, Modifier.fillMaxWidth().height(150.dp))
-        else Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        if (ProductCatalog.ear(model, productColor, true).isNotEmpty() &&
+            ProductCatalog.ear(model, productColor, false).isNotEmpty())
+            Row(Modifier.fillMaxWidth().height(164.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             EarBadge("L", "左耳")
             EarBadge("R", "右耳")
-        }
+        } else if (ProductCatalog.asset(model, productColor).isNotEmpty())
+            DeviceArtwork(model, productColor, Modifier.fillMaxWidth().height(150.dp))
         if (supports("wear")) Group { Toggle("wear", "入耳检测", "控制耳机是否响应入耳 / 出耳操作") }
         if (supports("prompt_volume")) Group {
             val value = device.values["prompt_volume"] ?: -1
@@ -479,8 +478,9 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
 
     @Composable private fun EarBadge(letter: String, label: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.ic_earbud), label, Modifier.size(64.dp).graphicsLayer(scaleX = if (letter == "R") -1f else 1f))
-            Text(letter, Modifier.padding(top = 12.dp).clip(CircleShape).background(accent).padding(horizontal = 9.dp, vertical = 3.dp), color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp)
+            DeviceArtwork(model, productColor, Modifier.size(108.dp), left = letter == "L")
+            Text(letter, Modifier.padding(top = 8.dp).semantics { contentDescription = label }.clip(CircleShape)
+                .background(accent).padding(horizontal = 9.dp, vertical = 3.dp), color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp)
         }
     }
 
@@ -524,7 +524,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
                     autoEnabled = it
                     AutoConnection.setEnabled(this@MainActivity, it)
                     autoStatus = AutoConnection.status(this@MainActivity)
-                    if (it) withBluetooth { safe { client.autoConnect() } }
+                    if (it) withBluetooth { safe { client.connectSelected() } }
                 })
             Text(autoStatus, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), fontSize = 12.sp, color = muted)
             Entry("后台运行设置", "若 ColorOS 限制自动连接，请允许 RosePods 后台运行") {
@@ -571,6 +571,10 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
     }
 
     @Composable private fun OpenSourceLicenses() {
+        Group {
+            Text("设备产品图\n\n图片来自 RoseLink 的设备图库及弱水时砂中英文官网，按型号离线展示。图片、商标及产品外观归各自权利人所有。RosePods 为独立第三方应用。\n\nhttps://www.roseselsa.com/\nhttps://global.roseselsa.com/",
+                Modifier.padding(20.dp), fontSize = 13.sp)
+        }
         val license = remember { assets.open("licenses/Equalizer314-GPL-3.0.txt").bufferedReader().use { it.readText() } }
         val vlcLicense = remember { assets.open("licenses/VLC-presets-LGPL-2.1.txt").bufferedReader().use { it.readText() } }
         val rustLicense = remember {
@@ -624,7 +628,7 @@ class MainActivity : ComponentActivity(), BluetoothController.Listener {
         syncProfiles()
         cloudStatus = LiveConnectionNotification.status(this)
         autoStatus = AutoConnection.status(this)
-        if (!pairing && !autoTriedThisVisit && AutoConnection.permitted(this) && ::client.isInitialized) {
+        if (!pairing && page == "home" && !autoTriedThisVisit && AutoConnection.permitted(this) && ::client.isInitialized) {
             autoTriedThisVisit = true
             safe { client.autoConnect() }
         }

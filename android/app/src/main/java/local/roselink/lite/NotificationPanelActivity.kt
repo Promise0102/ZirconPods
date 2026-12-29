@@ -93,9 +93,20 @@ class NotificationPanelActivity : ComponentActivity(), BluetoothController.Liste
                         .pointerInput(Unit) { detectTapGestures(onTap = {}) },
                         cornerRadius = 24.dp, color = MiuixTheme.colorScheme.background) {
                         AdaptiveModalContent(title = {
-                            Text(if (soundOnly) "音效中心" else if (levelOnly) "降噪等级" else EarphoneCardContent.title(device),
-                                Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            // Read the state snapshot even while the sound subpanel is visible.
+                            // Alias/colour updates also notify the Bluetooth listener.
+                            val entry = remember(device) { DeviceStore.active(this@NotificationPanelActivity) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center) {
+                                if (entry != null && ProductCatalog.asset(entry.modelId,entry.color).isNotEmpty()) {
+                                    DeviceArtwork(entry.modelId,entry.color,Modifier.size(36.dp))
+                                    Spacer(Modifier.width(9.dp))
+                                }
+                                Text(if (soundOnly) "音效中心" else if (levelOnly) "降噪等级" else EarphoneCardContent.title(device),
+                                    Modifier.weight(1f,fill = false), maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            }
                         }, body = {
                             if (soundOnly) SoundOptions() else if (levelOnly) LevelOptions() else Controls()
                             if (!soundOnly && feedback.isNotEmpty()) Text(feedback, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

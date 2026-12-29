@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 244dp total, inside the expanded custom notification's 252dp allowance. -->
+<!-- 248dp total, inside the expanded custom notification's 252dp allowance. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp" android:background="@drawable/notification_panel">
-    <TextView android:id="@+id/notification_title" android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center" android:textSize="13sp" android:textColor="@color/notification_text" android:singleLine="true" android:ellipsize="end" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:orientation="horizontal" android:gravity="center">
+        <ImageView android:id="@+id/notification_product" android:layout_width="26dp" android:layout_height="26dp" android:scaleType="fitCenter" android:contentDescription="当前设备" />
+        <TextView android:id="@+id/notification_title" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="7dp" android:gravity="center" android:textSize="13sp" android:textColor="@color/notification_text" android:singleLine="true" android:ellipsize="end" />
+    </LinearLayout>
     <LinearLayout android:id="@+id/battery_panel" android:layout_width="match_parent" android:layout_height="56dp" android:orientation="horizontal" android:background="@drawable/notification_card" android:baselineAligned="false">
 
         <LinearLayout android:id="@+id/battery_column_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center">

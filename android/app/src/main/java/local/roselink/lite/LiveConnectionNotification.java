@@ -30,6 +30,7 @@ final class LiveConnectionNotification {
     private final NotificationManager manager;
     private final SharedPreferences preferences;
     private final Consumer<String> log;
+    private final Runnable refresh;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ConnectionPopupWindow window = new ConnectionPopupWindow();
     private DeviceState lastState;
@@ -43,9 +44,10 @@ final class LiveConnectionNotification {
         if (lastState == null || !window.update(lastState.connected, lastState.connecting, SystemClock.elapsedRealtime())) cancel();
     };
 
-    LiveConnectionNotification(Context context, Consumer<String> log) {
+    LiveConnectionNotification(Context context, Consumer<String> log, Runnable refresh) {
         this.context = context;
         this.log = log;
+        this.refresh = refresh;
         manager = context.getSystemService(NotificationManager.class);
         preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
@@ -100,7 +102,8 @@ final class LiveConnectionNotification {
         String content = ConnectionPopupWindow.text(state);
         String chip = ConnectionPopupWindow.chip(state);
         String title = EarphoneCardContent.title(state);
-        String nextSignature = title + chip + content + NotificationProductImage.color(context);
+        NotificationProductImage art = NotificationProductImage.current(context, refresh);
+        String nextSignature = art.signature + "|" + state.connectionId + "|" + title + "|" + chip + "|" + content;
         if (!signature.equals(nextSignature)) {
             try {
                 PendingIntent open = PendingIntent.getActivity(context, 0,
@@ -112,7 +115,7 @@ final class LiveConnectionNotification {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 Notification.Builder builder = new Notification.Builder(context, CHANNEL)
                         .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle(title).setLargeIcon(NotificationProductImage.icon(context))
+                        .setContentTitle(title).setLargeIcon(art.bitmap)
                         .setContentText(content).setStyle(new Notification.BigTextStyle().bigText(content))
                         .setContentIntent(open).setDeleteIntent(dismiss)
                         .setCategory(Notification.CATEGORY_PROGRESS).setOngoing(true).setOnlyAlertOnce(true)
