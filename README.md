@@ -1,135 +1,119 @@
-# RosePods
+<p align="center">
+  <img src="docs/images/rosepods.png" alt="RosePods · 弱水时砂耳机控制与调音 · Android v0.17.1" width="100%">
+</p>
 
-![Version](https://img.shields.io/badge/version-0.17.1-333333) ![License](https://img.shields.io/badge/license-GPL--3.0-555555)
+<p align="center">
+  <strong><a href="https://github.com/Promise0102/ZirconPods/releases/download/v0.17.1/RosePods-android-v0.17.1.apk">下载 Android 安装包</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/Promise0102/ZirconPods/releases/tag/v0.17.1">正式版与校验文件</a>
+  &nbsp; · &nbsp; <a href="android/设备兼容性.md">查我的型号</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">更新日志</a>
+  &nbsp; · &nbsp; <a href="https://github.com/Promise0102/ZirconPods/issues">反馈问题</a>
+</p>
 
-RosePods 原名 ZirconPods，是面向弱水时砂耳机的第三方 Android 本地控制工具。项目最初用于缓解官方应用连接异常带来的控制困难。支持 Android 8.0 及以上，手机端 EQ 需要 Android 9 及以上。
+**RosePods**（原 ZirconPods）是一款为弱水时砂耳机开发的第三方 Android 应用。起初是为了解决官方应用连接异常时无法调节耳机的问题。现在可以在同一部手机上管理多副耳机，查看电量、切换降噪，为每副耳机保存自己的调音。
 
-[设备兼容性](android/设备兼容性.md) · [型号识别规则](android/型号识别.md) · [音效中心](android/音效中心.md) · [更新日志](CHANGELOG.md) · [构建说明](android/README.md)
+**Android 8.0 起支持安装 · 免 Root · 无联网权限 · 硬件功能因型号而异**
 
-## 0.17.1 官方产品图
+## 从 ZirconPods 升级
 
-按当前设备的型号和已保存配色切换主图、设备缩略图、通知栏与流体云大图标。图片随安装包离线提供，无需联网。已匹配 43 份配置，包含同款硬件变体。KY01、Magician、OpenFeel L 尚未找到可核实的产品图。详见 [产品图与配色清单](android/third_party/ProductPhotos/README.md)。
+已安装 **v0.16.0** 或 **v0.17.0** 的用户可直接覆盖安装同签名的 v0.17.1，无需卸载。桌面名称会变成 RosePods，应用包名和 GitHub 仓库地址保持不变。升级后先打开左上角的「我的设备」，核对原来的锆势及收藏。若旧版没有保存设备地址，请先添加要继承旧预设的那副耳机。
 
-自动跟随只对已保存、已配对并开启跟随或自动连接的已识别设备生效。应用空闲时接收系统蓝牙媒体连接事件。Android 13 及以上打开主页时也会尝试核对单一媒体输出地址。已有控制连接或音效正在运行时，请用「切换并连接」。流体云是否展示大图标由系统决定。
+| 版本 | 这次能用到的变化 |
+| --- | --- |
+| v0.16.0 | 原有的免 Root 音效中心、十段 EQ、收藏和通知快捷切换都保留。 |
+| v0.17.0 | 新增「我的设备」、蓝牙型号识别和手动校正。每副耳机独立保存配色、自动重连、EQ 和「我的调音」。 |
+| **v0.17.1** | 接入 RoseLink 与品牌官网产品图。切换设备后，首页、通知栏和流体云提示同步换图。应用空闲时还可跟随已保存设备的系统蓝牙媒体连接。 |
 
-## 0.17.0 多设备管理与自动识别
+## 一副耳机，一套设置
 
-打开左上角「我的设备」，可以添加、切换、重命名、校正型号、设置配色和移除本地设备。首页提供快捷切换，通知面板可直接进入设备管理。同型号耳机按蓝牙地址分别保存。切换会断开原控制连接，释放上一副耳机的播放捕获和手机音效，载入新设备的 EQ、收藏和调音设置。媒体输出仍由 Android 管理。
+![配置示例：夜黑锆势收藏人声增强，樱紫锆势收藏古典柔和，银色 EarFeel i7 收藏低音增强](docs/images/profiles.png)
 
-本版整理了 4 个协议族下的 46 份设备配置，包含同型号的芯片变体和部分非耳机设备。蓝牙名称与 50 个 BLE 厂商前缀参与识别。29 份配置接入了 V2 硬件控制，其中锆势沿用已有实现，其他 28 份属于实验适配，尚未逐款实测。未接入协议的设备可使用手机端音效。各型号只提供已映射的选项，详见 [按型号列出的功能表](android/设备兼容性.md)。
+同型号也能分开管理。图中两副锆势各有自己的蓝牙地址，可以分别取名「通勤」和「居家」，收藏不同的 EQ。图示为配置示例，配色和曲线都由你选择。
 
-**升级时不要先卸载。** 直接安装同签名的 RosePods 0.17.0 可保留原锆势记录。旧版预设和收藏归原有设备所有。若旧版没有已记住的耳机，则由首次添加的设备继承。移除设备会清除它的本地音效数据，保留系统蓝牙配对。
+1. **配对**　先在系统蓝牙中配对。打开 RosePods，按提示允许「附近设备」。旧版 Android 扫描时可能需要位置权限。
+2. **添加**　点左上角「我的设备」→「添加设备」→「扫描设备」，核对型号和地址末尾。遇到同名或不同芯片版本，可在「设备设置」中校正。
+3. **切换**　点「切换并连接」可连接另一副耳机。若只想查看或编辑另一套设置，用首页设备标签切换配置。音乐播放到哪副耳机仍由 Android 的媒体输出决定。
+4. **快捷操作**　允许通知后，点「切换声音模式」可以选降噪模式、EQ 收藏或音效预设。也可在系统控制中心添加「耳机模式」磁贴。
 
-## 0.16.0 免 Root 音效中心
+> 同一时间只保持一条硬件控制连接。手动切换设备会断开原控制通道，停止上一副耳机的手机音效和播放捕获。移除设备会清除它在本机的设置、EQ 和收藏，系统蓝牙配对仍保留。
 
-在首页点「音效中心 → 调音」，选择一首本地音乐，切换「原声」和「人声」试听差别。也可以选均衡、重低音、影院或现场，拖动滑杆后自动保存到「我的调音」。展开通知可以选择风格、轮换预设或停止音效。
+## 我的型号能用哪些功能？
 
-本地试听和播放器完整处理使用 Rust 实现七项效果，包括低音、清晰度、动态压缩、立体环绕、电子管暖音、空间混响和频谱扩展。系统兼容音效支持前三项。应用沿用旧版签名和 EQ 收藏，使用黑白灰玻璃按钮，按下时轻微下沉，选中后底色从触点展开。
+[设备兼容性表](android/设备兼容性.md) 按型号列出电量、降噪、触控、耳机 EQ 和音频编码。识别目录包含 **4 个协议族、46 份配置**，其中有同一型号的芯片变体，也有少量非耳机设备。
 
-本版移植了 [RootlessViPER4Android 的部分算法](android/third_party/RootlessViPER4Android/UPSTREAM.md)，无需 Root 或专有驱动。只有播放器完整处理需要录音与系统共享授权，部分播放器不允许捕获。详见 [音效中心使用说明](android/音效中心.md)。
+| 应用内标记 | 配置数 | 适用范围 |
+| --- | ---: | --- |
+| 耳机控制 | 1 | ROSE Zircon（锆势）。沿用原有控制逻辑，已有固件 0.3.1 的电量、固件和模式回包记录。 |
+| 实验控制 | 28 | 包括 EarFeel i7、Ceramics MK2、Ceramics Ultra、Astro X 等。按机型和实际回包开放控制，仍需逐款实测。 |
+| 仅手机音效 | 17 | 包括 EarFree i3 / i5、Ceramics X 等。可管理设备、使用手机端调音，暂不发送硬件控制指令。 |
 
-## 0.15.0 Rust 核心重写
+**产品图覆盖 43 份配置，其中 35 份可选配色。** 181 张图片随 APK 离线提供，包括 97 张主图和 84 张左右耳图。KY01、Magician、OpenFeel L 暂以文字标识显示。有产品图的型号也可能只支持手机音效。
 
-蓝牙协议、连接状态、手机端 EQ 参数计算、预设与收藏、通知操作和折叠屏布局规则已迁入 [Rust 核心](android/rust/README.md)。Android 界面和系统服务沿用 Kotlin 与 Java，通过 JNI 调用 Rust。旧连接延迟返回的刷新任务不会再改变新连接的刷新状态。
+[浏览 43 份配置的产品图鉴](docs/images/devices.png) · [查看配色和图片来源](android/third_party/ProductPhotos/README.md) · [查看型号识别规则](android/型号识别.md)
 
-0.15.0 沿用了旧预设和收藏的存储格式，内置九种 EQ 风格。
+## 怎么调音？
 
-## 0.14.0 EQ 收藏
+| 想做的事 | 在哪里操作 |
+| --- | --- |
+| 先听听效果 | 打开「音效中心」→「本地试听」，选择一首本地歌曲，在原声、均衡、人声、重低音、影院和现场之间切换。 |
+| 自己调十段 EQ | 打开「自定义 EQ」，选择内置的九种风格或导入 GraphicEQ 文件。调整后点星标保存，再应用到手机。 |
+| 让播放器使用音效 | Android 9 起可尝试系统兼容音效或十段 EQ。Android 10 起可对允许捕获的播放器使用完整处理，实际效果取决于系统及播放器。 |
 
-自定义EQ可收藏本地预设、风格曲线及导入后编辑的曲线，通知面板收藏置顶并支持“仅显示收藏”。收藏本身不启用音效，旧预设继续保留。2026-10-24首次公开，2026-11-01转为正式版，包含此前未单独发布的0.12～0.14改动，使用和验证范围见 [EQ收藏说明](android/EQ收藏说明.md)。
+手机端 EQ 与音效中心一次只能启用一种，均不写入耳机固件。硬件控制和本地试听不需要录音权限。只有主动开启「播放器完整处理」时才申请录音和系统共享授权，用于实时处理媒体声音，不采集麦克风或屏幕画面，也不保存捕获内容。
 
-### 0.13.0 折叠屏与窗口适配
+[音效中心用法](android/音效中心.md) · [EQ 文件导入](android/EQ文件与风格预设说明.md) · [收藏与筛选](android/EQ收藏说明.md) · [下载可选 EQ 文件包](https://github.com/Promise0102/ZirconPods/releases/download/v0.17.1/RosePods-EQ-styles-v0.17.1.zip)
 
-根据实际窗口和字体大小调整布局，宽窗口支持主页双栏；接入WindowManager避让系统报告的分隔铰链，保存当前页面和EQ草稿。EQ滑杆、通知面板与配对列表支持窄/矮窗口滚动和按钮重排。已包含在0.14.0正式版中，实机验证范围见 [折叠屏适配说明](android/折叠屏适配说明.md)。
+## 常见问题
 
-### 0.12.x 通知与外观
+<details>
+<summary><strong>手机已经连接耳机，为什么应用没有跟着切换？</strong></summary>
 
-移除耳机内置EQ实验诊断入口，保留手机EQ、风格文件和本地预设；耳机与音效共用一张前台通知，不再显示独立EQ卡片。通知“切换声音模式”面板可直接选择EQ预设或停用音效，设置中新增跟随系统/浅色/暗色外观。0.12.1补上通知弹窗漏接的Miuix菜单显示容器，修复点按EQ预设没有选项的问题。已包含在0.14.0正式版中，验证范围见 [通知预设与暗色模式说明](android/通知预设与暗色模式说明.md)。
+请确认这副耳机已经配对、保存在「我的设备」中，并开启了自动连接或跟随。应用空闲时按蓝牙地址匹配媒体连接。Android 13 及以上打开首页时，也会尝试核对唯一的蓝牙媒体输出。已有控制连接或音效正在使用时，可手动选择「切换并连接」。手动断开会暂停自动连接。
 
-## 0.11.0 风格文件与导入（公开测试）
+系统后台管理也会影响唤醒。强行停止应用后需重新打开。详见[自动连接与磁贴](android/自动连接与快捷磁贴说明.md)。
 
-内置9种有来源声明的人声、低音及音乐风格文件，并支持通过系统文件选择器导入GraphicEQ文本。先预览十段适配/缩放说明再载入，不自动改变音效，不覆盖旧本地预设。数据来源与格式边界见 [EQ文件与风格预设说明](android/EQ文件与风格预设说明.md)。
+</details>
 
-## 0.10.0 手机端 EQ（开发测试）
+<details>
+<summary><strong>为什么有的按钮没有出现，或流体云没有显示图片？</strong></summary>
 
-移植GPL-3.0项目Equalizer314的音效与会话路由部分，提供手机侧十段处理、播放器会话和全局兼容两种方式。手机EQ需要Android9+；独立前台服务保留音效，通知可停用，真实听感和播放器覆盖尚待实测。详见 [手机端 EQ 说明](android/手机端EQ说明.md)。这些改动统一包含在 v0.11.0 公开测试版中。
+不同机型能用的指令不同。尚未读到有效状态时，部分功能会隐藏或暂时不可用。没有降噪控制的机型点磁贴会打开设备管理。通知与流体云使用当前设备的产品图，最终样式和大图标显示由 Android、ColorOS 及通知权限决定。
 
-## 0.9.0 自定义 EQ（开发测试）
+[通知栏控制](android/通知栏控制说明.md) · [ColorOS 流体云](android/ColorOS流体云说明.md) · [折叠屏适配](android/折叠屏适配说明.md)
 
-按用户提供的 i7 截图新增十段均衡器、本地预设保存与管理。锆势固件0.3.1的反馈尚未出现有效十段曲线，不能确认耳机内置自定义EQ支持；当时的实验诊断入口已于0.12.0移除。当前使用手机端EQ，离线保存不代表耳机DSP生效。历史验证见 [自定义 EQ 说明](android/自定义EQ说明.md)。
+</details>
 
-## 0.8.1 毛玻璃背景修复
+<details>
+<summary><strong>如何反馈机型兼容性？</strong></summary>
 
-移除自绘通知的白色卡片与不透明分组底色，按钮改为半透明，透出 ColorOS 原有通知毛玻璃。左侧应用图标和顶部应用名属于系统强制模板，普通 APK 无法删除；详见 [修复说明](android/毛玻璃通知修复说明.md)。
+请在 [Issues](https://github.com/Promise0102/ZirconPods/issues) 写明手机型号、系统版本、耳机型号、固件版本、应用内识别结果和复现步骤。附图或日志前请遮挡完整蓝牙地址和个人信息。
 
-## 0.8.0 通知更新
+</details>
 
-折叠通知采用耳机图、电量及两个操作按钮；展开为三路电量、四模式和降噪等级。流体云去掉操作按钮，共用设备图和电量，成功连接后显示 10 秒。设计与限制见 [截图通知说明](android/截图通知说明.md)。0.8.0 未单独发布到 GitHub，其变化包含在 v0.8.1 中。
+## 开发与验证
 
-## 功能
+<details>
+<summary><strong>从源码构建 Android 应用</strong></summary>
 
-以下耳机端功能以锆势为例，其他型号按能力和状态回读显示。
-
-- Miuix 主题和按设备独立保存的官方配色。
-- 左右耳、充电盒电量；降噪、风噪、通透、普通四种噪声模式。
-- HiFi/流行/摇滚音效，游戏模式、双设备连接与音频编码设置。
-- 手机端十段自定义EQ、本地预设管理、9种风格文件和GraphicEQ文本导入（公开测试）。
-- EQ收藏与通知收藏筛选；跟随系统/浅色/暗色外观；折叠屏和分屏窗口布局适配（公开测试）。
-- 单独的触控设置页：左右耳单击、双击、三击、长按。
-- 实验室：入耳检测、提示音等级、极限降噪、降噪触控循环。
-- 通知栏四模式按钮、系统快捷设置“耳机模式”循环磁贴。
-- 每副耳机独立设置自动重连。打开应用优先连接当前设备，空闲时可跟随已保存耳机的媒体连接。
-- Android 16 实时更新连接提示兼容测试，设置中可查看实际系统支持情况。
-
-## 安装与使用
-
-1. 安装 `RosePods-android-v0.17.1.apk`。可从同签名的 0.17.0 或 [ZirconPods 0.16.0](https://github.com/Promise0102/ZirconPods/releases/tag/v0.16.0) 直接升级。
-2. 手机系统蓝牙先配对耳机；打开应用，允许附近设备和通知权限。
-3. 打开左上角设备管理，点「添加设备 → 扫描设备」。核对名称和地址末尾，添加后选择「连接」或「切换并连接」。
-4. 在设置中选择“添加耳机模式磁贴”，或下拉控制中心、点击铅笔后添加“耳机模式”。
-5. 磁贴循环当前耳机支持的噪声模式。没有降噪能力时，磁贴打开设备管理。手动断开会暂停自动连接。
-6. 体验手机EQ：进入“自定义 EQ”选择风格文件库或导入GraphicEQ，点击“应用曲线并启用手机 EQ”，再重新打开播放器播放。文件包仅用于额外导入或分享，9种风格已经内置。
-7. 在EQ页点击星标收藏曲线；通知“切换声音模式”面板将收藏置顶，可开启“仅显示收藏”。外观在设置中切换。
-
-所有模式、开关和电量以耳机真实回包为准；未读取时不会假定已开启。离线点击磁贴先尝试连接，不会排队发送旧模式。
-
-## 构建与测试
-
-完整工程位于 [`android/`](android/)。依赖固定为 Gradle 8.9、AGP 8.5.2、Kotlin 2.0.21、Compose 1.7.0、Miuix 0.2.9、WindowManager 1.3.0，compileSdk/targetSdk 34，minSdk 26。请先按 [Rust 构建指南](android/rust/README.md) 安装 Rust、四个 Android 目标和 NDK 28.2.13676358。
+按 [Android 工程说明](android/README.md) 和 [Rust 构建指南](android/rust/README.md) 准备 JDK、Android SDK、NDK 28.2.13676358、Rust 及四个 Android 目标。以下命令适用于 Windows。
 
 ```powershell
 cd android
 .\test.ps1 -JavaHome $env:JAVA_HOME
+.\tests\device-store\test.ps1
 .\build.ps1 -Online -JavaHome $env:JAVA_HOME
 ```
 
-Windows 构建脚本在 ASCII 临时目录编译，并验证 APK 签名和对齐；首次构建会生成自己的本地签名。原发布私钥不入库，自建签名 APK 无法覆盖原发布签名安装包。其他平台可使用 Gradle wrapper 构建 debug 版本。
+构建脚本在临时目录编译并检查 APK 签名与对齐。首次本地构建会生成独立签名，无法直接覆盖正式版。其他平台可用 Gradle Wrapper 构建 debug 版。发布私钥不入库。
 
-0.17.1 通过 **35 项 Rust 测试、5883 项 Java/JNI 检查和 205 项设备存储与迁移检查**。构建脚本核对 APK 中的 JNI 方法、回调、四种架构的原生库与 16 KiB 对齐。播放器兼容性、蓝牙延迟、通知和折叠屏交互仍需实机验证。
+v0.17.1 通过 35 项 Rust 测试、5,883 项 Java/JNI 检查和 205 项设备存储与迁移检查。已校验四种架构的原生库和 16 KiB 对齐。本次未连接真机，蓝牙切换、各机型功能、播放器和 ColorOS 显示仍需实测。
 
-## 协议与文档
+</details>
 
-已接入的 V2 控制通道为经典蓝牙 RFCOMM，服务 UUID 为 `0cf12d31-fac3-4553-bd80-d6832e7b3931`。帧封装、校验与命令映射见 [`protocol.rs`](android/rust/src/protocol.rs)，Android 适配入口见 [`ZirconProtocol.java`](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java)。
+[协议实现](android/rust/src/protocol.rs) · [Android 适配](android/app/src/main/java/local/roselink/lite/ZirconProtocol.java) · [逆向与验证记录](android/逆向与验证说明.md) · [实验室协议](android/实验室协议说明.md) · [界面设计](android/UI设计说明.md)
 
-- [多设备功能与型号差异](android/设备兼容性.md)
-- [型号识别](android/型号识别.md)
-- [逆向方法与静态证据](android/逆向与验证说明.md)
-- [实验室协议](android/实验室协议说明.md)
-- [通知栏控制](android/通知栏控制说明.md)
-- [自动连接与系统磁贴](android/自动连接与快捷磁贴说明.md)
-- [ColorOS 实时更新兼容测试](android/ColorOS流体云说明.md)
-- [UI 与产品图片来源](android/UI设计说明.md)
+## 致谢与许可
 
-仓库早期规划与研究资料保留作为历史记录；其中的推测和旧版实现说明不等同于当前版本行为，请以当前 Android 工程与上述文档为准。
+界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix)。音效中心移植了 [RootlessViPER4Android](https://github.com/alienware377/RootlessViPER4Android) 的七项效果，手机 EQ 和风格数据参考 [Equalizer314](https://github.com/bearinmindcat/Equalizer314) 与 [VLC](https://github.com/videolan/vlc/blob/master/modules/audio_filter/equalizer_presets.h)。感谢 HyperPods 和 OppoPods 提供的研究参考。
 
-## 已知限制
-
-ColorOS 后台管理和 Android 前台服务启动限制可能影响自动唤醒。被用户强行停止的应用需重新打开；蓝牙音频配对、音频路由仍由系统管理。原生流体云/胶囊是否显示由实际 Android API、通知授权和系统策略决定。具体耳机固件兼容性尚待实机确认。
-
-应用无网络权限。仅在用户请求播放器完整处理时申请录音及系统共享授权，用于实时处理媒体音频，不读取麦克风或屏幕画面，不保存捕获内容。未分发官方 RoseLink/Padlink 安装包、原始反编译输出或分析工具。产品图片来源及归属见 [素材记录](android/third_party/ProductPhotos/README.md)。
-
-## 致谢与许可证
-
-界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix)。手机EQ部分改编自 [Equalizer314](https://github.com/bearinmindcat/Equalizer314)（GPL-3.0）；风格文件另使用 [VLC](https://github.com/videolan/vlc/blob/master/modules/audio_filter/equalizer_presets.h) 的预设数组（LGPL-2.1-or-later）。固定来源版本、修改说明及许可保留于 [third_party/](android/third_party/) 和应用内开源许可。历史研究参考了 HyperPods 和 OppoPods，当前实现与验证范围见上述文档。
-
-项目原创代码按 [GPL-3.0](LICENSE) 许可，Copyright (C) 2026 Promise0102。第三方依赖保持各自许可；产品图片、商标与产品外观的权利不因本项目代码许可而转移。
+© 2026 Promise0102 · 原创代码按 [GPL-3.0](LICENSE) 发布。[第三方组件](android/third_party/) 沿用各自许可。产品图片来自 RoseLink 和弱水时砂官网，图片、商标与外观归各自权利人所有，未取得单独的图片再分发授权。详见[图片来源与权利说明](android/third_party/ProductPhotos/README.md)。
